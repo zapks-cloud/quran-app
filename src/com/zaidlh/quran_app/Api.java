@@ -16,6 +16,10 @@ final class Api {
 
   private final Map<Integer, String[]> text = new HashMap<>();
   private final Map<String, String[]> audio = new HashMap<>();
+  private final Map<Integer, java.util.List<String[]>> juzCache = new HashMap<>();
+  /** First surah and ayah of each juz, taken from api.alquran.cloud/v1/juz/{n}/quran-uthmani. */
+  static final int[] JUZ_SURAH = {1,2,2,3,4,4,5,6,7,8,9,11,12,15,17,18,21,23,25,27,29,33,36,39,41,46,51,58,67,78};
+  static final int[] JUZ_AYAH = {1,142,253,93,24,148,82,111,88,41,93,6,53,1,1,75,1,1,21,56,46,31,28,32,47,1,31,1,1,1};
 
   static String httpGet(String url) throws Exception {
     Exception last = null;
@@ -83,6 +87,26 @@ final class Api {
       out[i] = u.isEmpty() ? null : u;
     }
     audio.put(key, out);
+    return out;
+  }
+
+  /** Ayahs of one juz: {surah, numberInSurah, text}. Cached for the session. */
+  synchronized java.util.List<String[]> juz(int n) throws Exception {
+    java.util.List<String[]> c = juzCache.get(n);
+    if (c != null) return c;
+    JSONObject j = new JSONObject(httpGet(BASE + "/juz/" + n + "/quran-uthmani"));
+    JSONArray a = j.getJSONObject("data").getJSONArray("ayahs");
+    if (a.length() == 0) throw new Exception("empty");
+    java.util.List<String[]> out = new java.util.ArrayList<>();
+    for (int i = 0; i < a.length(); i++) {
+      JSONObject o = a.getJSONObject(i);
+      int sn = o.getJSONObject("surah").getInt("number");
+      int in = o.getInt("numberInSurah");
+      String t = o.optString("text", "");
+      if (in == 1) t = Arabic.stripBasmala(t, sn);
+      out.add(new String[] {String.valueOf(sn), String.valueOf(in), t});
+    }
+    juzCache.put(n, out);
     return out;
   }
 }

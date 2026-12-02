@@ -27,3 +27,8 @@ MIT, copyright ZA ID LH.
 ## Adhkar data
 
 The adhkar in `assets/adhkar.json` come from two MIT-licensed public datasets. Sources, licenses, selection and the verification result are in [docs/ADHKAR_SOURCES.md](docs/ADHKAR_SOURCES.md).
+
+## v2.0.0 design
+
+Dark-first emerald / gold / mint palette, three tabs (Quran, Adhkar, Settings), Amiri for
+ayahs and titles, system sans-serif for UI text. Duas come from Hisn al-Muslim (see docs/ADHKAR_SOURCES.md).

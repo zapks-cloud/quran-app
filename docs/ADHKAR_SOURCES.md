@@ -25,6 +25,16 @@ This is a transcription check against public datasets. It is not a review by a s
 
 ## Licenses
 
+## Duas (v2.0.0)
+
+The "duas" list in `assets/adhkar.json` (20 groups, 57 items) is taken from the same
+asellam/HisnElMuslim `hisn.json` (MIT), chapters with 0-based index
+0, 5, 6, 8, 9, 10, 11, 12, 13, 15, 23, 25, 34, 35, 41, 69, 70, 95, 96, 129.
+Text, counts and references are copied from the dataset, not written by hand.
+Cross-check against rn0x/Adhkar-json (no license, comparison only, not bundled):
+all items match except 3 items in chapters 0, 11 and 12 where the two datasets
+split the text or format brackets differently; checked by hand.
+
 ### Seen-Arabic/Morning-And-Evening-Adhkar-DB
 MIT License
 

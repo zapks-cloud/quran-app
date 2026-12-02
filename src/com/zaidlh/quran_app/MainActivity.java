@@ -63,6 +63,7 @@ public class MainActivity extends Activity {
     Ui.amiri = Typeface.createFromAsset(getAssets(), "Amiri-400.ttf");
     Ui.amiriBold = Typeface.createFromAsset(getAssets(), "Amiri-700.ttf");
     store = new Store(this);
+    Arabic.latin = store.latin();
     Api.tafsirDir = new File(getFilesDir(), "tafsir");
     Api.textDir = new File(getFilesDir(), "text");
     Ui.dark = store.dark();

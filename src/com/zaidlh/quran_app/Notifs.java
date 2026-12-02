@@ -105,6 +105,7 @@ final class Notifs {
   /** Posts the reminder. force = a manual test (ignores the on/off and done flags). */
   static void post(Context c, String id, boolean force) {
     Store s = new Store(c);
+    Arabic.latin = s.latin();
     if (!force && (!s.nOn(id) || s.nDone(id))) return;
     NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
     if (!nm.areNotificationsEnabled()) return;

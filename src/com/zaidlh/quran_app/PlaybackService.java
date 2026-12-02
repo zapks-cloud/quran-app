@@ -82,6 +82,7 @@ public final class PlaybackService extends Service {
   void refresh() {
     SurahScreen s = SurahScreen.live;
     if (s == null || !s.wantNotification()) { shutdown(); return; }
+    Arabic.latin = s.a.store.latin();
     boolean playing = s.playing;
     String title = "سورة " + Surahs.NAMES[s.n - 1];
     String sub = s.ayahs == null ? "" : "الآية " + Arabic.toAr(s.cur + 1) + " من " + Arabic.toAr(s.ayahs.length);

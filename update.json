@@ -1,8 +1,8 @@
 {
-  "versionCode": 14,
-  "versionName": "2.4.0",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.4.0/quran-app-2.4.0.apk",
-  "sha256": "d6dda02310eb7a2d97d15ef844decc471745ceb9ffe3b9b4deb9f44f490c9fb7",
-  "notes": "مشغّل جديد: زر التشغيل الكبير يشغّل السورة كاملة، وزر «تشغيل» في كل آية يشغّل تلك الآية فقط. أزرار التكرار والسرعة ومؤقت النوم صارت أيقونات فوق أزرار التحكم، واختيار القارئ في أعلى المشغّل. إزالة زر إيقاف التشغيل المتتابع. إشعار تشغيل بأزرار السابق والتشغيل والتالي، يعمل على شاشة القفل.",
+  "versionCode": 15,
+  "versionName": "2.4.1",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.4.1/quran-app-2.4.1.apk",
+  "sha256": "12421b49ae538d29abf3644a9e40387b0237b4b896b38b77dbc9b39044baad37",
+  "notes": "إعداد جديد في الإعدادات: نوع الأرقام، عربية (٠١٢٣) أو لاتينية (0123)، يُطبَّق على كل أرقام التطبيق والإشعارات. نص القرآن لا يتغيّر.",
   "force": false
 }

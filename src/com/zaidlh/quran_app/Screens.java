@@ -62,6 +62,7 @@ final class Screens {
   }
 
   static String arDigits(String s) {
+    if (Arabic.latin) return s;
     StringBuilder b = new StringBuilder();
     for (char ch : s.toCharArray()) b.append(ch >= '0' && ch <= '9' ? "٠١٢٣٤٥٦٧٨٩".charAt(ch - '0') : ch == '.' ? '٫' : ch);
     return b.toString();
@@ -182,6 +183,18 @@ final class Screens {
     fsn.setPadding(0, Ui.dp(6), 0, 0);
     fs.addView(fsn);
     col.addView(fs);
+
+    // 3b. digits
+    LinearLayout dg = card(a, "نوع الأرقام");
+    choiceRows(a, dg, new String[] {"أرقام عربية (٠١٢٣)", "أرقام لاتينية (0123)"}, Arabic.latin ? 1 : 0, i -> {
+      Arabic.latin = i == 1;
+      a.store.setLatin(i == 1);
+      a.showShell(false);
+    });
+    TextView dgn = Ui.ui(a, "يُطبَّق على أرقام السور والآيات والعدّادات والنسب والإشعارات. نص القرآن لا يتغيّر.", 12, Ui.sub(), false);
+    dgn.setPadding(0, Ui.dp(6), 0, 0);
+    dg.addView(dgn);
+    col.addView(dg);
 
     // 4. tafsir display
     LinearLayout tv = card(a, "عرض التفسير");
@@ -422,12 +435,12 @@ final class Screens {
       p.setTypeface(Ui.amiriBold);
       p.setColor(Ui.text());
       p.setTextSize(bp);
-      cv.drawText(big, cx, cy + bp * 0.30f - (hasSmall ? r * 0.15f : 0f), p);
+      cv.drawText(Arabic.d(big), cx, cy + bp * 0.30f - (hasSmall ? r * 0.15f : 0f), p);
       if (hasSmall) {
         p.setTypeface(Ui.amiri);
         p.setColor(Ui.sub());
         p.setTextSize(Ui.dp(smallDp));
-        cv.drawText(small, cx, cy + r * 0.60f, p);
+        cv.drawText(Arabic.d(small), cx, cy + r * 0.60f, p);
       }
     }
   }

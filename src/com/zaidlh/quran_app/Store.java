@@ -97,4 +97,8 @@ final class Store {
   void setNTime(String id, int h, int m) { p.edit().putInt("n_" + id + "_h", h).putInt("n_" + id + "_m", m).apply(); }
   boolean nDone(String id) { return p.getBoolean("n_" + id + "_done_" + day(), false); }
   void setNDone(String id) { p.edit().putBoolean("n_" + id + "_done_" + day(), true).apply(); }
+
+  // ---- v2.4.1 ----
+  boolean latin() { return p.getBoolean("latin_digits", false); }
+  void setLatin(boolean v) { p.edit().putBoolean("latin_digits", v).apply(); }
 }

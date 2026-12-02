@@ -6,7 +6,28 @@ final class Arabic {
   private static final Pattern MARKS = Pattern.compile("[\\u0610-\\u061A\\u064B-\\u065F\\u0670\\u06D6-\\u06ED\\u0640\\u200C-\\u200F\\uFEFF]");
   private static final String DIG = "٠١٢٣٤٥٦٧٨٩";
 
+  /** Digit style for all app text: false = Arabic-Indic (default), true = Latin. */
+  static boolean latin = false;
+
+  /** In Latin mode, turns Arabic-Indic digits (and the Arabic decimal and percent signs) into Latin ones. */
+  static String d(String s) {
+    if (!latin || s == null) return s;
+    boolean any = false;
+    for (int i = 0; i < s.length(); i++) { char c = s.charAt(i); if ((c >= '\u0660' && c <= '\u0669') || c == '\u066B' || c == '\u066A') { any = true; break; } }
+    if (!any) return s;
+    StringBuilder b = new StringBuilder(s.length());
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c >= '\u0660' && c <= '\u0669') b.append((char) ('0' + (c - '\u0660')));
+      else if (c == '\u066B') b.append('.');
+      else if (c == '\u066A') b.append('%');
+      else b.append(c);
+    }
+    return b.toString();
+  }
+
   static String toAr(int n) {
+    if (latin) return String.valueOf(n);
     StringBuilder b = new StringBuilder();
     for (char c : String.valueOf(n).toCharArray()) b.append(DIG.charAt(c - '0'));
     return b.toString();

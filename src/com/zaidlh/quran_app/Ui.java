@@ -56,7 +56,7 @@ final class Ui {
   // ---- text views ----
   /** Amiri: ayahs and large titles. */
   static TextView tv(Context c, String s, float sp, int color, boolean bold) {
-    TextView t = new TextView(c);
+    TextView t = new DTextView(c);
     t.setText(s);
     t.setTextSize(sp);
     t.setTextColor(color);
@@ -69,7 +69,7 @@ final class Ui {
 
   /** Plain system sans for labels, numbers and body text. */
   static TextView ui(Context c, String s, float sp, int color, boolean bold) {
-    TextView t = new TextView(c);
+    TextView t = new DTextView(c);
     t.setText(s);
     t.setTextSize(Math.max(12f, sp));
     t.setTextColor(color);
@@ -241,7 +241,7 @@ final class Ui {
       try {
         String sx = e.getText().toString().trim();
         int v = Integer.parseInt(sx);
-        if (v < 1 || v > max) { android.widget.Toast.makeText(a, "أدخل رقماً من ١ إلى " + Arabic.toAr(max), android.widget.Toast.LENGTH_SHORT).show(); return; }
+        if (v < 1 || v > max) { android.widget.Toast.makeText(a, Arabic.d("أدخل رقماً من ١ إلى " + Arabic.toAr(max)), android.widget.Toast.LENGTH_SHORT).show(); return; }
         d.dismiss();
         cb.on(v);
       } catch (Exception ex) { android.widget.Toast.makeText(a, "أدخل رقماً صحيحاً", android.widget.Toast.LENGTH_SHORT).show(); }
@@ -295,7 +295,7 @@ final class Ui {
     return v;
   }
 
-  static void toast(Context c, String s) { android.widget.Toast.makeText(c, s, android.widget.Toast.LENGTH_SHORT).show(); }
+  static void toast(Context c, String s) { android.widget.Toast.makeText(c, Arabic.d(s), android.widget.Toast.LENGTH_SHORT).show(); }
 
   /** Round icon button. */
   static android.widget.FrameLayout roundButton(Context c, int res, int iconColor, int fill, int sizeDp) {

@@ -1,8 +1,8 @@
 {
-  "versionCode": 2,
-  "versionName": "1.1.0",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v1.1.0/quran-app-1.1.0.apk",
-  "sha256": "7dfcdd98eea48d05b3400050498374d997cf1391c878e3099b5b3d406a6be549",
-  "notes": "تحسين صفحة السورة والصفحة الرئيسية: بطاقة لكل آية مع زر تشغيل، شريط تشغيل مدمج قابل للطي مع شريط تقدم، ترويسة ثابتة، استئناف من آخر آية، بحث مع زر إلغاء ولوحة المفاتيح.",
+  "versionCode": 3,
+  "versionName": "1.2.0",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v1.2.0/quran-app-1.2.0.apk",
+  "sha256": "876f14b5507b210f27dd11f5b1ea22ed7144816710c412a1b42286ed1486f9ee",
+  "notes": "إزالة الشريط العلوي الافتراضي بالكامل، وإعادة تصميم الصفحة الرئيسية وصفحة السورة: أيقونات متجهة، بطاقات بظل ناعم، شريط تنقل سفلي بأيقونات، مشغّل مدمج بشريط تقدم قابل للمس، نافذة اختيار القارئ، وحركات انتقال سلسة.",
   "force": false
 }

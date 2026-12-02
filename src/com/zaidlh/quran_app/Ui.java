@@ -17,8 +17,8 @@ final class Ui {
   static int bg() { return dark ? NAVY : OFFWHITE; }
   static int card() { return dark ? NAVY_CARD : OFFWHITE; }
   static int text() { return dark ? OFFWHITE : NAVY; }
-  static int sub() { return withAlpha(text(), 0.68f); }
-  static int border() { return withAlpha(text(), 0.18f); }
+  static int sub() { return withAlpha(text(), 0.74f); }
+  static int border() { return withAlpha(text(), 0.14f); }
   static int hero() { return dark ? NAVY_CARD : NAVY; }
 
   static int withAlpha(int c, float a) { return (c & 0x00FFFFFF) | ((int) (a * 255) << 24); }
@@ -50,6 +50,44 @@ final class Ui {
     t.setBackground(rect(fill, 14, 0, 0));
     t.setPadding(dp(20), dp(12), dp(20), dp(12));
     t.setClickable(true);
-    return t;
+    t.setMinHeight(dp(48));
+    return press(t);
+  }
+
+  /** Vector icon tinted with a colour. */
+  static android.widget.ImageView icon(Context c, int res, int sizeDp, int color) {
+    android.widget.ImageView v = new android.widget.ImageView(c);
+    v.setImageResource(res);
+    v.setColorFilter(color);
+    v.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+    v.setLayoutParams(new android.view.ViewGroup.LayoutParams(dp(sizeDp), dp(sizeDp)));
+    return v;
+  }
+
+  /** Light press feedback: slight scale down while touched. Does not consume the touch. */
+  static <T extends View> T press(T v) {
+    v.setOnTouchListener((x, e) -> {
+      int a = e.getActionMasked();
+      if (a == android.view.MotionEvent.ACTION_DOWN) x.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90).start();
+      else if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) x.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+      return false;
+    });
+    return v;
+  }
+
+  /** Round icon button, 48dp touch target. */
+  static android.widget.FrameLayout roundButton(Context c, int res, int iconColor, int fill, int sizeDp) {
+    android.widget.FrameLayout f = new android.widget.FrameLayout(c);
+    f.setBackground(rect(fill, sizeDp / 2f, 0, 0));
+    android.widget.ImageView i = icon(c, res, 24, iconColor);
+    android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER);
+    f.addView(i, lp);
+    f.setClickable(true);
+    f.setLayoutParams(new android.view.ViewGroup.LayoutParams(dp(sizeDp), dp(sizeDp)));
+    return press(f);
+  }
+
+  static void elevate(View v, float dp) {
+    v.setElevation(dp(dp));
   }
 }

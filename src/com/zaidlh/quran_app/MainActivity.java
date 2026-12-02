@@ -2,6 +2,7 @@ package com.zaidlh.quran_app;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
@@ -261,6 +262,18 @@ public class MainActivity extends Activity {
   // ---------- shell ----------
   LinearLayout shellContent;
   LinearLayout navRow;
+  ListView listView;
+  List<Integer> shown = new ArrayList<>();
+  TextView noResultsView;
+
+  /** Fade out, rebuild, fade in (theme toggle, search open). */
+  void crossfade(Runnable rebuild) {
+    host.animate().alpha(0f).setDuration(110).withEndAction(() -> {
+      rebuild.run();
+      host.setAlpha(0f);
+      host.animate().alpha(1f).setDuration(200).start();
+    }).start();
+  }
 
   void showShell() {
     updateShowing = false;
@@ -279,18 +292,38 @@ public class MainActivity extends Activity {
   LinearLayout buildNav(int selected, boolean fromSurah) {
     LinearLayout nav = new LinearLayout(this);
     nav.setBackgroundColor(Ui.NAVY);
+    nav.setElevation(Ui.dp(8));
     String[] labels = {"القرآن", "الأذكار", "الإعدادات"};
+    int[] icons = {R.drawable.ic_book, R.drawable.ic_sparkle, R.drawable.ic_settings};
     for (int i = 0; i < 3; i++) {
       final int k = i;
-      TextView t = Ui.tv(this, labels[i], 15, i == selected ? Ui.ORANGE : Ui.withAlpha(Ui.OFFWHITE, 0.75f), true);
-      t.setGravity(Gravity.CENTER);
-      t.setPadding(0, Ui.dp(14), 0, Ui.dp(14));
+      boolean on = i == selected;
+      int col = on ? Ui.ORANGE : Ui.withAlpha(Ui.OFFWHITE, 0.72f);
+      LinearLayout t = new LinearLayout(this);
+      t.setOrientation(LinearLayout.VERTICAL);
+      t.setGravity(Gravity.CENTER_HORIZONTAL);
+      t.setMinimumHeight(Ui.dp(64));
+      View ind = new View(this);
+      ind.setBackground(Ui.rect(on ? Ui.ORANGE : Color.TRANSPARENT, 2, 0, 0));
+      LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(Ui.dp(32), Ui.dp(3));
+      t.addView(ind, il);
+      android.widget.ImageView ic = Ui.icon(this, icons[i], 24, col);
+      LinearLayout.LayoutParams icl = new LinearLayout.LayoutParams(Ui.dp(24), Ui.dp(24));
+      icl.topMargin = Ui.dp(8);
+      t.addView(ic, icl);
+      TextView tx = Ui.tv(this, labels[i], 12, col, true);
+      tx.setGravity(Gravity.CENTER);
+      LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
+      tl.topMargin = Ui.dp(2);
+      t.addView(tx, tl);
+      t.setClickable(true);
       t.setOnClickListener(v -> {
         tab = k;
-        if (fromSurah) { if (surah != null) { surah.destroy(); surah = null; } }
+        if (fromSurah && surah != null) { surah.destroy(); surah = null; }
         showShell();
       });
-      nav.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+      Ui.press(t);
+      nav.addView(t, new LinearLayout.LayoutParams(0, Ui.dp(64), 1f));
     }
     return nav;
   }
@@ -301,8 +334,7 @@ public class MainActivity extends Activity {
   }
 
   void buildPlaceholder(String title) {
-    LinearLayout h = header(title, false);
-    shellContent.addView(h);
+    shellContent.addView(header(title, false));
     LinearLayout c = new LinearLayout(this);
     c.setGravity(Gravity.CENTER);
     c.setOrientation(LinearLayout.VERTICAL);
@@ -319,18 +351,23 @@ public class MainActivity extends Activity {
     LinearLayout h = new LinearLayout(this);
     h.setGravity(Gravity.CENTER_VERTICAL);
     h.setBackgroundColor(Ui.NAVY);
-    h.setPadding(Ui.dp(12), Ui.dp(12), Ui.dp(12), Ui.dp(12));
+    h.setElevation(Ui.dp(4));
+    h.setPadding(Ui.dp(16), Ui.dp(10), Ui.dp(16), Ui.dp(10));
+    int soft = Ui.withAlpha(Ui.OFFWHITE, 0.14f);
     if (home && searching) {
       final EditText e = new EditText(this);
       e.setHint("ابحث باسم السورة أو رقمها");
-      e.setHintTextColor(Ui.withAlpha(Ui.OFFWHITE, 0.5f));
+      e.setHintTextColor(Ui.withAlpha(Ui.OFFWHITE, 0.6f));
       e.setTextColor(Ui.OFFWHITE);
       e.setTypeface(Ui.amiri);
-      e.setTextSize(17);
+      e.setTextSize(18);
       e.setSingleLine();
       e.setTextDirection(View.TEXT_DIRECTION_RTL);
+      e.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
       e.setText(query);
-      e.setBackgroundColor(0);
+      e.setBackground(Ui.rect(soft, 24, 0, 0));
+      e.setPadding(Ui.dp(18), Ui.dp(10), Ui.dp(18), Ui.dp(10));
+      e.setMinHeight(Ui.dp(48));
       e.addTextChangedListener(new TextWatcher() {
         public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
         public void onTextChanged(CharSequence s, int a, int b, int c) { }
@@ -338,43 +375,46 @@ public class MainActivity extends Activity {
       });
       h.addView(e, new LinearLayout.LayoutParams(0, -2, 1f));
       TextView x = Ui.button(this, "إلغاء", Ui.ORANGE, Ui.NAVY);
-      x.setTextSize(15);
-      x.setPadding(Ui.dp(16), Ui.dp(8), Ui.dp(16), Ui.dp(8));
-      x.setOnClickListener(v -> { hideKeyboard(); searching = false; query = ""; showShell(); });
-      h.addView(x);
+      x.setTextSize(16);
+      x.setPadding(Ui.dp(20), Ui.dp(8), Ui.dp(20), Ui.dp(8));
+      LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(-2, Ui.dp(48));
+      xl.setMarginStart(Ui.dp(10));
+      x.setOnClickListener(v -> { hideKeyboard(); searching = false; query = ""; crossfade(this::showShell); });
+      h.addView(x, xl);
       e.setSelection(e.getText().length());
       e.requestFocus();
       e.postDelayed(() -> {
         InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         imm.showSoftInput(e, InputMethodManager.SHOW_IMPLICIT);
-      }, 250);
+      }, 300);
       return h;
     }
-    TextView t = Ui.tv(this, title, 24, Ui.OFFWHITE, true);
+    TextView t = Ui.tv(this, title, 26, Ui.OFFWHITE, true);
     h.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
     if (home) {
-      TextView th = Ui.tv(this, Ui.dark ? "الوضع الفاتح" : "الوضع الليلي", 14, Ui.ORANGE, true);
-      th.setPadding(Ui.dp(10), Ui.dp(8), Ui.dp(10), Ui.dp(8));
-      th.setOnClickListener(v -> { Ui.dark = !Ui.dark; store.setDark(Ui.dark); showShell(); });
+      android.widget.FrameLayout th = Ui.roundButton(this, Ui.dark ? R.drawable.ic_sun : R.drawable.ic_moon, Ui.OFFWHITE, soft, 48);
+      th.setContentDescription(Ui.dark ? "الوضع الفاتح" : "الوضع الليلي");
+      th.setOnClickListener(v -> crossfade(() -> { Ui.dark = !Ui.dark; store.setDark(Ui.dark); showShell(); }));
       h.addView(th);
-      TextView se = Ui.tv(this, "بحث", 14, Ui.ORANGE, true);
-      se.setPadding(Ui.dp(10), Ui.dp(8), Ui.dp(10), Ui.dp(8));
-      se.setOnClickListener(v -> { searching = true; showShell(); });
-      h.addView(se);
+      android.widget.FrameLayout se = Ui.roundButton(this, R.drawable.ic_search, Ui.OFFWHITE, soft, 48);
+      se.setContentDescription("بحث");
+      LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(48));
+      sl.setMarginStart(Ui.dp(8));
+      se.setOnClickListener(v -> crossfade(() -> { searching = true; showShell(); }));
+      h.addView(se, sl);
     }
     return h;
   }
 
   // ---------- home ----------
-  ListView listView;
-  List<Integer> shown = new ArrayList<>();
-  TextView noResultsView;
-
   void buildHome() {
     shellContent.addView(header("القرآن الكريم", true));
     if (!searching) shellContent.addView(continueCard());
     listView = new ListView(this);
     listView.setDivider(null);
+    listView.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+    listView.setClipToPadding(false);
+    listView.setPadding(0, Ui.dp(6), 0, Ui.dp(10));
     listView.setBackgroundColor(Ui.bg());
     listView.setAdapter(new BaseAdapter() {
       public int getCount() { return shown.size(); }
@@ -406,21 +446,31 @@ public class MainActivity extends Activity {
     int[] lr = store.lastRead();
     LinearLayout c = new LinearLayout(this);
     c.setGravity(Gravity.CENTER_VERTICAL);
-    c.setBackground(Ui.rect(Ui.hero(), 18, 0, 0));
-    c.setPadding(Ui.dp(18), Ui.dp(16), Ui.dp(18), Ui.dp(16));
+    c.setBackground(Ui.rect(Ui.hero(), 22, 0, 0));
+    c.setElevation(Ui.dp(4));
+    c.setPadding(Ui.dp(20), Ui.dp(18), Ui.dp(18), Ui.dp(18));
     LinearLayout col = new LinearLayout(this);
     col.setOrientation(LinearLayout.VERTICAL);
-    TextView a = Ui.tv(this, "متابعة القراءة", 13, Ui.ORANGE, true);
-    TextView b = Ui.tv(this, lr == null ? "ابدأ قراءتك من سورة الفاتحة" : "سورة " + Surahs.NAMES[lr[0] - 1], 22, Ui.OFFWHITE, true);
-    col.addView(a);
+    col.addView(Ui.tv(this, "متابعة القراءة", 14, Ui.ORANGE, true));
+    TextView b = Ui.tv(this, lr == null ? "سورة الفاتحة" : "سورة " + Surahs.NAMES[lr[0] - 1], 26, Ui.OFFWHITE, true);
     col.addView(b);
-    if (lr != null) col.addView(Ui.tv(this, "الآية " + Arabic.toAr(lr[1]), 14, Ui.withAlpha(Ui.OFFWHITE, 0.75f), false));
+    col.addView(Ui.tv(this, "الآية " + Arabic.toAr(lr == null ? 1 : lr[1]), 15, Ui.withAlpha(Ui.OFFWHITE, 0.85f), false));
     c.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
-    TextView go = Ui.button(this, "متابعة", Ui.ORANGE, Ui.NAVY);
+    LinearLayout go = new LinearLayout(this);
+    go.setGravity(Gravity.CENTER);
+    go.setBackground(Ui.rect(Ui.ORANGE, 20, 0, 0));
+    go.setPadding(Ui.dp(18), 0, Ui.dp(18), 0);
+    go.addView(Ui.icon(this, R.drawable.ic_play, 20, Ui.NAVY));
+    TextView gt = Ui.tv(this, "متابعة", 17, Ui.NAVY, true);
+    gt.setGravity(Gravity.CENTER);
+    gt.setPadding(Ui.dp(6), 0, 0, 0);
+    go.addView(gt);
+    go.setClickable(true);
     go.setOnClickListener(v -> { if (lr == null) openSurah(1, 1); else openSurah(lr[0], lr[1]); });
-    c.addView(go);
+    Ui.press(go);
+    c.addView(go, new LinearLayout.LayoutParams(-2, Ui.dp(48)));
     FrameLayout w = new FrameLayout(this);
-    w.setPadding(Ui.dp(14), Ui.dp(14), Ui.dp(14), Ui.dp(6));
+    w.setPadding(Ui.dp(16), Ui.dp(14), Ui.dp(16), Ui.dp(8));
     w.addView(c);
     return w;
   }
@@ -428,25 +478,33 @@ public class MainActivity extends Activity {
   View row(int n) {
     LinearLayout r = new LinearLayout(this);
     r.setGravity(Gravity.CENTER_VERTICAL);
-    r.setBackground(Ui.rect(Ui.card(), 14, Ui.border(), 1));
-    r.setPadding(Ui.dp(14), Ui.dp(12), Ui.dp(14), Ui.dp(12));
-    TextView num = Ui.tv(this, Arabic.toAr(n), 16, Ui.NAVY, true);
+    r.setBackground(Ui.rect(Ui.card(), 18, Ui.dark ? Color.TRANSPARENT : Ui.withAlpha(Ui.NAVY, 0.08f), 1));
+    r.setElevation(Ui.dp(Ui.dark ? 0 : 3));
+    r.setMinimumHeight(Ui.dp(76));
+    r.setPadding(Ui.dp(16), Ui.dp(12), Ui.dp(14), Ui.dp(12));
+    TextView num = Ui.tv(this, Arabic.toAr(n), 17, Ui.NAVY, true);
     num.setGravity(Gravity.CENTER);
-    num.setBackground(Ui.rect(Ui.ORANGE, 20, 0, 0));
-    r.addView(num, new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40)));
+    num.setIncludeFontPadding(false);
+    num.setBackground(Ui.rect(Ui.ORANGE, 24, 0, 0));
+    r.addView(num, new LinearLayout.LayoutParams(Ui.dp(46), Ui.dp(46)));
     LinearLayout col = new LinearLayout(this);
     col.setOrientation(LinearLayout.VERTICAL);
-    col.setPadding(Ui.dp(14), 0, 0, 0);
-    col.addView(Ui.tv(this, "سورة " + Surahs.NAMES[n - 1], 20, Ui.text(), true));
-    col.addView(Ui.tv(this, Arabic.ayahCount(Surahs.AYAHS[n - 1]) + " · " + (Surahs.MAKKI[n - 1] ? "مكية" : "مدنية"), 13, Ui.sub(), false));
-    r.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
+    col.setGravity(Gravity.CENTER_VERTICAL);
+    col.addView(Ui.tv(this, "سورة " + Surahs.NAMES[n - 1], 23, Ui.text(), true));
+    col.addView(Ui.tv(this, Arabic.ayahCount(Surahs.AYAHS[n - 1]) + " · " + (Surahs.MAKKI[n - 1] ? "مكية" : "مدنية"), 14, Ui.sub(), false));
+    LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, -2, 1f);
+    cl.setMarginStart(Ui.dp(16));
+    r.addView(col, cl);
+    r.addView(Ui.icon(this, R.drawable.ic_chevron, 24, Ui.ORANGE));
+    r.setClickable(true);
     r.setOnClickListener(v -> {
       hideKeyboard();
       int[] lr = store.lastRead();
       openSurah(n, (lr != null && lr[0] == n) ? lr[1] : 1);
     });
+    Ui.press(r);
     FrameLayout w = new FrameLayout(this);
-    w.setPadding(Ui.dp(14), Ui.dp(4), Ui.dp(14), Ui.dp(4));
+    w.setPadding(Ui.dp(16), Ui.dp(6), Ui.dp(16), Ui.dp(6));
     w.addView(r);
     return w;
   }
@@ -454,6 +512,9 @@ public class MainActivity extends Activity {
   void openSurah(int n, int ayah) {
     surah = new SurahScreen(this, n, ayah);
     set(surah.root);
+    surah.root.setAlpha(0f);
+    surah.root.setTranslationY(Ui.dp(24));
+    surah.root.animate().alpha(1f).translationY(0f).setDuration(240).start();
   }
 
   void closeSurah() {

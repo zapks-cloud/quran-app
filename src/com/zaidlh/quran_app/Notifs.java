@@ -1,0 +1,153 @@
+package com.zaidlh.quran_app;
+
+import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import java.io.InputStream;
+import java.util.Calendar;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Daily reminders: scheduling, channels and notification content. */
+final class Notifs {
+  static final String[] IDS = {"morning", "evening", "wird", "kahf"};
+  static final String A_FIRE = "com.zaidlh.quran_app.FIRE";
+  static final String A_REPOST = "com.zaidlh.quran_app.REPOST";
+  static final String A_SNOOZE = "com.zaidlh.quran_app.SNOOZE";
+  static final String A_DONE = "com.zaidlh.quran_app.DONE";
+
+  static int index(String id) { for (int i = 0; i < IDS.length; i++) if (IDS[i].equals(id)) return i; return 0; }
+  static int defHour(String id) { return id.equals("morning") ? 6 : id.equals("evening") ? 17 : id.equals("wird") ? 21 : 10; }
+  static int defMin(String id) { return id.equals("evening") ? 30 : 0; }
+  static int snoozeMinutes(String id) { return id.equals("wird") ? 30 : id.equals("kahf") ? 60 : 10; }
+  static String channelOf(String id) { return id.equals("wird") ? "wird" : id.equals("kahf") ? "kahf" : "adhkar"; }
+  static String label(String id) {
+    return id.equals("morning") ? "تذكير أذكار الصباح" : id.equals("evening") ? "تذكير أذكار المساء" : id.equals("wird") ? "تذكير الورد اليومي" : "تذكير سورة الكهف";
+  }
+  static String sub(String id) {
+    return id.equals("morning") ? "كل يوم" : id.equals("evening") ? "كل يوم" : id.equals("wird") ? "كل يوم، مع متابعة آخر ما قرأت" : "كل يوم جمعة";
+  }
+
+  static void channels(Context c) {
+    if (Build.VERSION.SDK_INT < 26) return;
+    NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+    nm.createNotificationChannel(new NotificationChannel("adhkar", "أذكار الصباح والمساء", NotificationManager.IMPORTANCE_DEFAULT));
+    nm.createNotificationChannel(new NotificationChannel("wird", "الورد اليومي", NotificationManager.IMPORTANCE_DEFAULT));
+    nm.createNotificationChannel(new NotificationChannel("kahf", "سورة الكهف يوم الجمعة", NotificationManager.IMPORTANCE_DEFAULT));
+  }
+
+  static PendingIntent bc(Context c, String action, String id, int kind) {
+    Intent i = new Intent(action).setComponent(new ComponentName(c, NotifReceiver.class)).putExtra("id", id);
+    return PendingIntent.getBroadcast(c, index(id) * 10 + kind, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+  }
+
+  static PendingIntent open(Context c, String id) {
+    Intent i = new Intent(c, MainActivity.class).putExtra("open", id).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    return PendingIntent.getActivity(c, index(id) * 10 + 2, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+  }
+
+  static long nextTime(Store s, String id) {
+    Calendar c = Calendar.getInstance();
+    c.set(Calendar.HOUR_OF_DAY, s.nHour(id, defHour(id)));
+    c.set(Calendar.MINUTE, s.nMin(id, defMin(id)));
+    c.set(Calendar.SECOND, 0);
+    c.set(Calendar.MILLISECOND, 0);
+    boolean kahf = id.equals("kahf");
+    if (kahf) c.set(Calendar.DAY_OF_WEEK, Calendar.FRIDAY);
+    long min = System.currentTimeMillis() + 60000;
+    while (c.getTimeInMillis() < min) c.add(Calendar.DAY_OF_YEAR, kahf ? 7 : 1);
+    return c.getTimeInMillis();
+  }
+
+  static void alarm(Context c, long at, PendingIntent pi) {
+    AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+    // inexact on purpose: no exact-alarm permission needed (the system may shift it a few minutes in Doze)
+    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+  }
+
+  static void schedule(Context c, String id) {
+    Store s = new Store(c);
+    PendingIntent pi = bc(c, A_FIRE, id, 0);
+    if (!s.nOn(id)) { ((AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).cancel(pi); return; }
+    alarm(c, nextTime(s, id), pi);
+  }
+
+  static void scheduleAll(Context c) { for (String id : IDS) schedule(c, id); }
+
+  static void snooze(Context c, String id) {
+    cancelShown(c, id);
+    alarm(c, System.currentTimeMillis() + snoozeMinutes(id) * 60000L, bc(c, A_REPOST, id, 1));
+  }
+
+  static void cancelShown(Context c, String id) {
+    ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(1000 + index(id));
+  }
+
+  static JSONObject category(Context c, String id) {
+    try {
+      InputStream in = c.getAssets().open("adhkar.json");
+      byte[] b = new byte[in.available()];
+      int n = 0;
+      while (n < b.length) { int r = in.read(b, n, b.length - n); if (r < 0) break; n += r; }
+      in.close();
+      JSONArray cats = new JSONObject(new String(b, 0, n, "UTF-8")).getJSONArray("categories");
+      for (int i = 0; i < cats.length(); i++) if (cats.getJSONObject(i).getString("id").equals(id)) return cats.getJSONObject(i);
+    } catch (Exception ignored) { }
+    return null;
+  }
+
+  /** Posts the reminder. force = a manual test (ignores the on/off and done flags). */
+  static void post(Context c, String id, boolean force) {
+    Store s = new Store(c);
+    if (!force && (!s.nOn(id) || s.nDone(id))) return;
+    NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+    if (!nm.areNotificationsEnabled()) return;
+    String title, text, openLabel;
+    if (id.equals("morning") || id.equals("evening")) {
+      boolean m = id.equals("morning");
+      title = m ? "أذكار الصباح" : "أذكار المساء";
+      openLabel = "ابدأ الأذكار";
+      JSONObject g = category(c, id);
+      int total = 0, done = 0;
+      try {
+        JSONArray it = g.getJSONArray("items");
+        total = it.length();
+        for (int i = 0; i < total; i++) if (s.dhikr(id, i) >= it.getJSONObject(i).getInt("count")) done++;
+      } catch (Exception ignored) { }
+      if (!force && total > 0 && done >= total) return; // already finished today
+      String lead = m ? "ابدأ يومك بذكر الله" : "اختم يومك بذكر الله";
+      text = done == 0 ? lead + " · " + Screens.arDigits(total + "") + " ذكراً بانتظارك"
+          : "أنجزت " + Screens.arDigits(done + "") + " من " + Screens.arDigits(total + "") + " · أكمل أذكارك";
+    } else if (id.equals("wird")) {
+      title = "وردك اليومي";
+      openLabel = "تابع القراءة";
+      int[] lr = s.lastRead();
+      text = lr == null ? "ابدأ قراءتك اليوم من سورة " + Surahs.NAMES[0]
+          : "تابع من سورة " + Surahs.NAMES[lr[0] - 1] + " · الآية " + Screens.arDigits(lr[1] + "");
+    } else {
+      title = "يوم الجمعة";
+      openLabel = "افتح سورة الكهف";
+      text = "حان وقت قراءة سورة الكهف";
+    }
+    Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, channelOf(id)) : new Notification.Builder(c);
+    b.setSmallIcon(R.drawable.ic_notif)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setStyle(new Notification.BigTextStyle().bigText(text))
+        .setColor(0xFF114232)
+        .setCategory(Notification.CATEGORY_REMINDER)
+        .setAutoCancel(true)
+        .setContentIntent(open(c, id))
+        .addAction(0, openLabel, open(c, id))
+        .addAction(0, "بعد " + Screens.arDigits(snoozeMinutes(id) + "") + " د", bc(c, A_SNOOZE, id, 4))
+        .addAction(0, "تم", bc(c, A_DONE, id, 3));
+    if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_DEFAULT);
+    nm.notify(1000 + index(id), b.build());
+  }
+}

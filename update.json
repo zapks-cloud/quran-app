@@ -1,8 +1,8 @@
 {
-  "versionCode": 12,
-  "versionName": "2.2.0",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.2.0/quran-app-2.2.0.apk",
-  "sha256": "660621a03b711ab24468bf6cffc4dec4c06089850364fec08ce2485e530c640d",
-  "notes": "إعادة تصميم شاملة: شاشة بداية جديدة، بحث في الآيات، علامات مرجعية، مؤقت نوم وتكرار وسرعة للتشغيل، تفسير وقارئ في نوافذ سفلية، إعدادات بمفاتيح جديدة، أذكار وتسبيح محسّنان، وأيقونة جديدة.",
+  "versionCode": 13,
+  "versionName": "2.3.0",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.3.0/quran-app-2.3.0.apk",
+  "sha256": "28f462525537a8483263276e2b6bced3762f13237a439bc43279a21e5b91f158",
+  "notes": "إشعارات جديدة بأزرار: تذكير أذكار الصباح والمساء، تذكير الورد اليومي مع متابعة آخر ما قرأت، وتذكير سورة الكهف يوم الجمعة. أزرار: ابدأ، بعد مدة، تم. التفعيل وضبط الأوقات من الإعدادات.",
   "force": false
 }

@@ -87,4 +87,14 @@ final class Store {
   void setTCount(int i, int c) { p.edit().putInt("tc_" + i, c).apply(); }
   int tToday() { return p.getInt("tt_" + day(), 0); }
   void addTToday(int d) { p.edit().putInt("tt_" + day(), Math.max(0, tToday() + d)).apply(); }
+
+  // ---- v2.3 reminders ----
+  String today() { return day(); }
+  boolean nOn(String id) { return p.getBoolean("n_" + id + "_on", false); }
+  void setNOn(String id, boolean v) { p.edit().putBoolean("n_" + id + "_on", v).apply(); }
+  int nHour(String id, int def) { return p.getInt("n_" + id + "_h", def); }
+  int nMin(String id, int def) { return p.getInt("n_" + id + "_m", def); }
+  void setNTime(String id, int h, int m) { p.edit().putInt("n_" + id + "_h", h).putInt("n_" + id + "_m", m).apply(); }
+  boolean nDone(String id) { return p.getBoolean("n_" + id + "_done_" + day(), false); }
+  void setNDone(String id) { p.edit().putBoolean("n_" + id + "_done_" + day(), true).apply(); }
 }

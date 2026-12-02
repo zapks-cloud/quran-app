@@ -76,7 +76,64 @@ public class MainActivity extends Activity {
     bars(Ui.barSolid());
     host.setOnApplyWindowInsetsListener((v, ins) -> { bottomInset = Math.max(ins.getSystemWindowInsetBottom(), ins.getStableInsetBottom()); return ins; });
     setContentView(host);
+    Notifs.channels(this);
+    Notifs.scheduleAll(this);
+    pendingOpen = getIntent().getStringExtra("open");
     showSplash();
+  }
+
+  String pendingOpen;
+
+  @Override protected void onNewIntent(android.content.Intent i) {
+    super.onNewIntent(i);
+    setIntent(i);
+    String o = i.getStringExtra("open");
+    if (o == null) return;
+    pendingOpen = o;
+    if (splashDone && !updateShowing) consumeOpen();
+  }
+
+  void consumeOpen() {
+    final String o = pendingOpen;
+    pendingOpen = null;
+    if (o == null) return;
+    ui.post(() -> {
+      try {
+        if (o.equals("wird")) {
+          int[] lr = store.lastRead();
+          openSurah(lr == null ? 1 : lr[0], lr == null ? 1 : lr[1], false);
+        } else if (o.equals("kahf")) {
+          openSurah(18, 1, false);
+        } else {
+          if (surah != null) { surah.destroy(); surah = null; }
+          Screens.load(this);
+          for (int i = 0; i < Screens.cats.length(); i++) {
+            org.json.JSONObject g = Screens.cats.getJSONObject(i);
+            if (g.getString("id").equals(o)) { Screens.group = g; Screens.idx = 0; Screens.view = 1; Screens.fromDuas = false; Screens.finished = false; }
+          }
+          tab = 1;
+          showShell(false);
+        }
+      } catch (Exception ignored) { }
+    });
+  }
+
+  void askNotifications() {
+    if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+      requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 77);
+    } else if (!((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled()) {
+      android.content.Intent i = android.os.Build.VERSION.SDK_INT >= 26
+          ? new android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())
+          : new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName()));
+      try { startActivity(i); } catch (Exception ignored) { }
+    }
+  }
+
+  @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
+    super.onRequestPermissionsResult(code, p, r);
+    if (code != 77) return;
+    if (r.length > 0 && r[0] != android.content.pm.PackageManager.PERMISSION_GRANTED) Ui.toast(this, "لم يُسمح بالإشعارات. يمكنك السماح بها من إعدادات النظام");
+    if (tab == 2 && surah == null) showShell(false);
   }
 
   void bars(int navColor) {
@@ -375,6 +432,7 @@ public class MainActivity extends Activity {
     bars(Ui.barSolid());
     if (tab != 1) Screens.reset();
     if (tab == 0) buildHome(); else if (tab == 1) Screens.adhkar(this); else Screens.settings(this);
+    if (pendingOpen != null) consumeOpen();
     if (animate) {
       shellContent.setAlpha(0f);
       shellContent.setTranslationY(Ui.dp(10));

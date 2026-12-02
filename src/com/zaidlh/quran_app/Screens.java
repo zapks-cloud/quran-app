@@ -212,6 +212,9 @@ final class Screens {
     vb.addView(toggleRow(a, "الانتقال التلقائي للذكر التالي", "بعد ثانية من اكتمال العدد", a.store.autoAdvance(), c -> a.store.setAutoAdvance(c), "الانتقال التلقائي للذكر التالي"));
     col.addView(vb);
 
+    // 6b. reminders
+    col.addView(remindersCard(a));
+
     // 7. about
     LinearLayout ab = card(a, "عن التطبيق");
     LinearLayout ar = new LinearLayout(a);
@@ -233,6 +236,67 @@ final class Screens {
     col.addView(ab);
 
     shellAdd(a, scroll(a, col));
+  }
+
+  static String fmtTime(int h, int m) {
+    int h12 = h % 12 == 0 ? 12 : h % 12;
+    return arDigits(h12 + ":" + (m < 10 ? "0" : "") + m) + (h < 12 ? " ص" : " م");
+  }
+
+  static LinearLayout remindersCard(final MainActivity a) {
+    LinearLayout c = card(a, "التذكيرات");
+    if (!((android.app.NotificationManager) a.getSystemService(Context.NOTIFICATION_SERVICE)).areNotificationsEnabled()) {
+      TextView w = Ui.ui(a, "الإشعارات غير مسموحة للتطبيق في النظام", 14, Ui.sub(), false);
+      c.addView(w);
+      TextView open = Ui.button(a, "السماح بالإشعارات", Ui.chip(), Ui.text());
+      open.setTextSize(14);
+      open.setOnClickListener(v -> a.askNotifications());
+      LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(-1, -2);
+      ol.topMargin = Ui.dp(8);
+      ol.bottomMargin = Ui.dp(8);
+      c.addView(open, ol);
+    }
+    for (final String id : Notifs.IDS) {
+      c.addView(toggleRow(a, Notifs.label(id), Notifs.sub(id), a.store.nOn(id), on -> {
+        a.store.setNOn(id, on);
+        if (on) a.askNotifications();
+        Notifs.schedule(a, id);
+        a.ui.postDelayed(() -> a.showShell(false), 220);
+      }, Notifs.label(id)));
+      if (a.store.nOn(id)) {
+        final int h = a.store.nHour(id, Notifs.defHour(id)), m = a.store.nMin(id, Notifs.defMin(id));
+        TextView t = Ui.button(a, "الوقت: " + fmtTime(h, m), Ui.chip(), Ui.text());
+        t.setTextSize(14);
+        t.setOnClickListener(v -> {
+          int theme = Ui.dark ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert;
+          new android.app.TimePickerDialog(a, theme, (tp, hh, mm) -> {
+            a.store.setNTime(id, hh, mm);
+            a.store.nDone(id);
+            Notifs.schedule(a, id);
+            a.showShell(false);
+          }, h, m, false).show();
+        });
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, -2);
+        tl.bottomMargin = Ui.dp(8);
+        c.addView(t, tl);
+      }
+    }
+    TextView test = Ui.button(a, "جرّب إشعاراً الآن", Ui.chip(), Ui.text());
+    test.setTextSize(14);
+    test.setOnClickListener(v -> {
+      a.askNotifications();
+      if (((android.app.NotificationManager) a.getSystemService(Context.NOTIFICATION_SERVICE)).areNotificationsEnabled()) {
+        Notifs.post(a, "morning", true);
+        Ui.toast(a, "أُرسل إشعار تجريبي");
+      }
+    });
+    LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(-1, -2);
+    xl.topMargin = Ui.dp(8);
+    c.addView(test, xl);
+    TextView note = Ui.ui(a, "تعمل التذكيرات في أوقات ثابتة تختارها، وقد يتأخر النظام بضع دقائق لتوفير البطارية.", 12, Ui.sub(), false);
+    note.setPadding(0, Ui.dp(8), 0, 0);
+    c.addView(note);
+    return c;
   }
 
   // ---------- data ----------

@@ -111,7 +111,7 @@ public final class PlaybackService extends Service {
 
   void refresh() {
     try { refresh0(); } catch (Throwable t) {
-      logOnce("playback refresh EXCEPTION " + t);
+      { StackTraceElement[] st = t.getStackTrace(); logOnce("playback refresh EXCEPTION " + t + (st.length > 0 ? " at " + st[0] : "") + (st.length > 1 ? " < " + st[1] : "")); }
       if (dead || session == null) return;
       try {
         SurahScreen s = SurahScreen.live;
@@ -137,6 +137,7 @@ public final class PlaybackService extends Service {
     int total = s.ayahs == null ? 0 : s.ayahs.length;
     float within = dur > 0 ? Math.min(1f, (float) pos / dur) : 0f;
     int prog = total > 0 ? (int) (1000f * (s.cur + within) / total) : 0;
+    try {
     String mkey = title + "|" + sub + "|" + reciter + "|" + dur;
     if (!mkey.equals(lastMeta)) { lastMeta = mkey;
     session.setMetadata(new MediaMetadata.Builder()
@@ -150,6 +151,7 @@ public final class PlaybackService extends Service {
     session.setPlaybackState(new PlaybackState.Builder()
         .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_STOP | PlaybackState.ACTION_SEEK_TO)
         .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, pos, playing ? Math.max(0.1f, s.speed) : 0f, android.os.SystemClock.elapsedRealtime()).build());
+    } catch (Throwable t) { logOnce("playback session metadata/state EXCEPTION " + t); }
     Intent oi = new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
     PendingIntent open = PendingIntent.getActivity(this, 5, oi, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);

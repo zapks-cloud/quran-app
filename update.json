@@ -1,8 +1,8 @@
 {
-  "versionCode": 24,
-  "versionName": "2.5.8",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.5.8/quran-app-2.5.8.apk",
-  "sha256": "900984028311b80cf61a2b97b4358ba6b1f9f626dfdeba6856035c1c66bd8547",
-  "notes": "إصلاح: إشعار الوسائط يبقى بنمط الوسائط بعد الانتقال بين السور (الخدمة وجلسة الوسائط لا تُغلقان أثناء الانتقال).",
+  "versionCode": 25,
+  "versionName": "2.5.9",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.5.9/quran-app-2.5.9.apk",
+  "sha256": "9a16e411ac071567a4ffed7ca182ea4d185c5c6c7a77e20426505d40a84c7725",
+  "notes": "إصلاح: إشعار الوسائط يعود إلى نمط الوسائط (كان خطأ في تحميل صورة الأيقونة يُسقطه إلى الإشعار العادي). الأخطاء تظهر الآن في سجل التشخيص.",
   "force": false
 }

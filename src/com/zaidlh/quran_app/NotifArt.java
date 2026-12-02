@@ -19,9 +19,19 @@ final class NotifArt {
     return icon;
   }
   static Bitmap appIcon;
-  /** The app's launcher icon at 320px: album art for the media session and the large icon (128px copy). */
+  /** The app launcher icon at 320px (media-session art). On API 26+ R.mipmap.ic_launcher resolves to an adaptive-icon XML that BitmapFactory cannot decode (returns null), so it is drawn through the Drawable. Never throws: falls back to the notification art. */
   static Bitmap appIcon(Context c) {
-    if (appIcon == null) { Bitmap b = BitmapFactory.decodeResource(c.getResources(), R.mipmap.ic_launcher); appIcon = Bitmap.createScaledBitmap(b, 320, 320, true); }
+    if (appIcon != null) return appIcon;
+    try {
+      android.graphics.drawable.Drawable d = c.getResources().getDrawable(R.mipmap.ic_launcher, c.getTheme());
+      Bitmap b = Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888);
+      Canvas cv = new Canvas(b);
+      d.setBounds(0, 0, 320, 320);
+      d.draw(cv);
+      appIcon = b;
+    } catch (Throwable t) {
+      try { appIcon = Bitmap.createScaledBitmap(art(c), 320, 320, true); } catch (Throwable t2) { appIcon = Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888); }
+    }
     return appIcon;
   }
   static Bitmap appIconSmall;

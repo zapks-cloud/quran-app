@@ -63,12 +63,17 @@ public class MainActivity extends Activity {
       versionName = pi.versionName == null ? "" : pi.versionName;
       versionCode = pi.versionCode;
     } catch (Exception ignored) { }
-    getWindow().setStatusBarColor(Ui.NAVY);
-    getWindow().setNavigationBarColor(Ui.NAVY);
     host = new FrameLayout(this);
     host.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    bars(Ui.primary());
     setContentView(host);
     showSplash();
+  }
+
+  void bars(int navColor) {
+    getWindow().setStatusBarColor(Ui.primary());
+    getWindow().setNavigationBarColor(navColor);
+    host.setBackgroundColor(Ui.primary());
   }
 
   void set(View v) {
@@ -81,19 +86,19 @@ public class MainActivity extends Activity {
     LinearLayout l = new LinearLayout(this);
     l.setOrientation(LinearLayout.VERTICAL);
     l.setGravity(Gravity.CENTER);
-    l.setBackgroundColor(Ui.NAVY);
-    TextView mark = Ui.tv(this, "القرآن", 26, Ui.NAVY, true);
+    l.setBackgroundColor(Ui.primary());
+    TextView mark = Ui.tv(this, "القرآن", 26, Ui.DEEP, true);
     mark.setGravity(Gravity.CENTER);
-    mark.setBackground(Ui.rect(Ui.ORANGE, 28, 0, 0));
+    mark.setBackground(Ui.rect(Ui.GOLD, 28, 0, 0));
     l.addView(mark, new LinearLayout.LayoutParams(Ui.dp(120), Ui.dp(120)));
-    TextView t = Ui.tv(this, "القرآن الكريم", 34, Ui.OFFWHITE, true);
+    TextView t = Ui.tv(this, "القرآن الكريم", 34, Ui.WHITE, true);
     t.setGravity(Gravity.CENTER);
     t.setPadding(0, Ui.dp(24), 0, 0);
     l.addView(t);
-    TextView s = Ui.tv(this, "اقرأ واستمع", 17, Ui.withAlpha(Ui.OFFWHITE, 0.75f), false);
+    TextView s = Ui.tv(this, "اقرأ واستمع", 17, Ui.withAlpha(Ui.WHITE, 0.92f), false);
     s.setGravity(Gravity.CENTER);
     l.addView(s);
-    TextView v = Ui.tv(this, versionName.isEmpty() ? "" : "الإصدار " + versionName, 13, Ui.withAlpha(Ui.OFFWHITE, 0.55f), false);
+    TextView v = Ui.tv(this, versionName.isEmpty() ? "" : "الإصدار " + versionName, 13, Ui.withAlpha(Ui.WHITE, 0.8f), false);
     v.setGravity(Gravity.CENTER);
     v.setPadding(0, Ui.dp(40), 0, 0);
     l.addView(v);
@@ -120,25 +125,25 @@ public class MainActivity extends Activity {
     LinearLayout l = new LinearLayout(this);
     l.setOrientation(LinearLayout.VERTICAL);
     l.setGravity(Gravity.CENTER);
-    l.setBackgroundColor(Ui.NAVY);
+    l.setBackgroundColor(Ui.primary());
     l.setPadding(Ui.dp(28), Ui.dp(28), Ui.dp(28), Ui.dp(28));
-    TextView mark = Ui.tv(this, "↓", 52, Ui.NAVY, true);
+    TextView mark = Ui.tv(this, "↓", 52, Ui.DEEP, true);
     mark.setGravity(Gravity.CENTER);
-    mark.setBackground(Ui.rect(Ui.ORANGE, 60, 0, 0));
+    mark.setBackground(Ui.rect(Ui.GOLD, 60, 0, 0));
     l.addView(mark, new LinearLayout.LayoutParams(Ui.dp(110), Ui.dp(110)));
-    TextView t = Ui.tv(this, "تحديث جديد متاح", 28, Ui.OFFWHITE, true);
+    TextView t = Ui.tv(this, "تحديث جديد متاح", 28, Ui.WHITE, true);
     t.setGravity(Gravity.CENTER);
     t.setPadding(0, Ui.dp(24), 0, Ui.dp(6));
     l.addView(t);
     String vn = info.optString("versionName", "");
-    TextView s = Ui.tv(this, vn.isEmpty() ? "يتوفر إصدار أحدث من التطبيق" : "الإصدار " + vn + " متاح" + (versionName.isEmpty() ? "" : " (إصدارك الحالي " + versionName + ")"), 16, Ui.withAlpha(Ui.OFFWHITE, 0.8f), false);
+    TextView s = Ui.tv(this, vn.isEmpty() ? "يتوفر إصدار أحدث من التطبيق" : "الإصدار " + vn + " متاح" + (versionName.isEmpty() ? "" : " (إصدارك الحالي " + versionName + ")"), 16, Ui.withAlpha(Ui.WHITE, 0.92f), false);
     s.setGravity(Gravity.CENTER);
     l.addView(s);
     String notes = info.optString("notes", "");
     if (!notes.isEmpty()) {
-      TextView n = Ui.tv(this, notes, 15, Ui.OFFWHITE, false);
+      TextView n = Ui.tv(this, notes, 15, Ui.WHITE, false);
       n.setGravity(Gravity.START);
-      n.setBackground(Ui.rect(Ui.NAVY_CARD, 14, 0, 0));
+      n.setBackground(Ui.rect(Ui.withAlpha(Ui.WHITE, 0.14f), 14, 0, 0));
       n.setPadding(Ui.dp(16), Ui.dp(12), Ui.dp(16), Ui.dp(12));
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
       lp.topMargin = Ui.dp(20);
@@ -146,22 +151,22 @@ public class MainActivity extends Activity {
     }
     final ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
     pb.setMax(100);
-    pb.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.ORANGE));
-    pb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Ui.NAVY_CARD));
+    pb.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.CHIP));
+    pb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Ui.withAlpha(Ui.WHITE, 0.25f)));
     pb.setVisibility(View.GONE);
     LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, Ui.dp(10));
     plp.topMargin = Ui.dp(24);
     l.addView(pb, plp);
-    final TextView msg = Ui.tv(this, "", 15, Ui.OFFWHITE, false);
+    final TextView msg = Ui.tv(this, "", 15, Ui.WHITE, false);
     msg.setGravity(Gravity.CENTER);
     msg.setPadding(0, Ui.dp(10), 0, 0);
     l.addView(msg);
-    final TextView btn = Ui.button(this, "تحديث الآن", Ui.ORANGE, Ui.NAVY);
+    final TextView btn = Ui.button(this, "تحديث الآن", Ui.CHIP, Ui.DEEP);
     LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
     blp.topMargin = Ui.dp(24);
     l.addView(btn, blp);
     if (!force) {
-      TextView later = Ui.tv(this, "لاحقاً", 16, Ui.withAlpha(Ui.OFFWHITE, 0.8f), true);
+      TextView later = Ui.tv(this, "لاحقاً", 16, Ui.withAlpha(Ui.WHITE, 0.92f), true);
       later.setGravity(Gravity.CENTER);
       later.setPadding(Ui.dp(16), Ui.dp(14), Ui.dp(16), Ui.dp(14));
       later.setOnClickListener(v -> { updateShowing = false; showShell(); });
@@ -286,25 +291,26 @@ public class MainActivity extends Activity {
     navRow = buildNav(tab, false);
     root.addView(navRow);
     set(root);
+    bars(Ui.card());
     if (tab == 0) buildHome(); else buildPlaceholder(tab == 1 ? "الأذكار" : "الإعدادات");
   }
 
   LinearLayout buildNav(int selected, boolean fromSurah) {
     LinearLayout nav = new LinearLayout(this);
-    nav.setBackgroundColor(Ui.NAVY);
+    nav.setBackgroundColor(Ui.card());
     nav.setElevation(Ui.dp(8));
     String[] labels = {"القرآن", "الأذكار", "الإعدادات"};
     int[] icons = {R.drawable.ic_book, R.drawable.ic_sparkle, R.drawable.ic_settings};
     for (int i = 0; i < 3; i++) {
       final int k = i;
       boolean on = i == selected;
-      int col = on ? Ui.ORANGE : Ui.withAlpha(Ui.OFFWHITE, 0.72f);
+      int col = on ? Ui.text() : Ui.withAlpha(Ui.text(), 0.62f);
       LinearLayout t = new LinearLayout(this);
       t.setOrientation(LinearLayout.VERTICAL);
       t.setGravity(Gravity.CENTER_HORIZONTAL);
       t.setMinimumHeight(Ui.dp(64));
       View ind = new View(this);
-      ind.setBackground(Ui.rect(on ? Ui.ORANGE : Color.TRANSPARENT, 2, 0, 0));
+      ind.setBackground(Ui.rect(on ? Ui.accent() : Color.TRANSPARENT, 2, 0, 0));
       LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(Ui.dp(32), Ui.dp(3));
       t.addView(ind, il);
       android.widget.ImageView ic = Ui.icon(this, icons[i], 24, col);
@@ -350,15 +356,15 @@ public class MainActivity extends Activity {
   LinearLayout header(String title, boolean home) {
     LinearLayout h = new LinearLayout(this);
     h.setGravity(Gravity.CENTER_VERTICAL);
-    h.setBackgroundColor(Ui.NAVY);
+    h.setBackground(Ui.headerBg(0));
     h.setElevation(Ui.dp(4));
     h.setPadding(Ui.dp(16), Ui.dp(10), Ui.dp(16), Ui.dp(10));
-    int soft = Ui.withAlpha(Ui.OFFWHITE, 0.14f);
+    int soft = Ui.withAlpha(Ui.WHITE, 0.14f);
     if (home && searching) {
       final EditText e = new EditText(this);
       e.setHint("ابحث باسم السورة أو رقمها");
-      e.setHintTextColor(Ui.withAlpha(Ui.OFFWHITE, 0.6f));
-      e.setTextColor(Ui.OFFWHITE);
+      e.setHintTextColor(Ui.withAlpha(Ui.WHITE, 0.8f));
+      e.setTextColor(Ui.WHITE);
       e.setTypeface(Ui.amiri);
       e.setTextSize(18);
       e.setSingleLine();
@@ -374,7 +380,7 @@ public class MainActivity extends Activity {
         public void afterTextChanged(Editable s) { query = s.toString(); refreshList(); }
       });
       h.addView(e, new LinearLayout.LayoutParams(0, -2, 1f));
-      TextView x = Ui.button(this, "إلغاء", Ui.ORANGE, Ui.NAVY);
+      TextView x = Ui.button(this, "إلغاء", Ui.CHIP, Ui.DEEP);
       x.setTextSize(16);
       x.setPadding(Ui.dp(20), Ui.dp(8), Ui.dp(20), Ui.dp(8));
       LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(-2, Ui.dp(48));
@@ -389,14 +395,14 @@ public class MainActivity extends Activity {
       }, 300);
       return h;
     }
-    TextView t = Ui.tv(this, title, 26, Ui.OFFWHITE, true);
+    TextView t = Ui.tv(this, title, 26, Ui.WHITE, true);
     h.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
     if (home) {
-      android.widget.FrameLayout th = Ui.roundButton(this, Ui.dark ? R.drawable.ic_sun : R.drawable.ic_moon, Ui.OFFWHITE, soft, 48);
+      android.widget.FrameLayout th = Ui.roundButton(this, Ui.dark ? R.drawable.ic_sun : R.drawable.ic_moon, Ui.WHITE, soft, 48);
       th.setContentDescription(Ui.dark ? "الوضع الفاتح" : "الوضع الليلي");
       th.setOnClickListener(v -> crossfade(() -> { Ui.dark = !Ui.dark; store.setDark(Ui.dark); showShell(); }));
       h.addView(th);
-      android.widget.FrameLayout se = Ui.roundButton(this, R.drawable.ic_search, Ui.OFFWHITE, soft, 48);
+      android.widget.FrameLayout se = Ui.roundButton(this, R.drawable.ic_search, Ui.WHITE, soft, 48);
       se.setContentDescription("بحث");
       LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(48));
       sl.setMarginStart(Ui.dp(8));
@@ -446,22 +452,22 @@ public class MainActivity extends Activity {
     int[] lr = store.lastRead();
     LinearLayout c = new LinearLayout(this);
     c.setGravity(Gravity.CENTER_VERTICAL);
-    c.setBackground(Ui.rect(Ui.hero(), 22, 0, 0));
+    c.setBackground(Ui.headerBg(22));
     c.setElevation(Ui.dp(4));
     c.setPadding(Ui.dp(20), Ui.dp(18), Ui.dp(18), Ui.dp(18));
     LinearLayout col = new LinearLayout(this);
     col.setOrientation(LinearLayout.VERTICAL);
-    col.addView(Ui.tv(this, "متابعة القراءة", 14, Ui.ORANGE, true));
-    TextView b = Ui.tv(this, lr == null ? "سورة الفاتحة" : "سورة " + Surahs.NAMES[lr[0] - 1], 26, Ui.OFFWHITE, true);
+    col.addView(Ui.tv(this, "متابعة القراءة", 14, Ui.dark ? Ui.CHIP : Ui.GOLD, true));
+    TextView b = Ui.tv(this, lr == null ? "سورة الفاتحة" : "سورة " + Surahs.NAMES[lr[0] - 1], 26, Ui.WHITE, true);
     col.addView(b);
-    col.addView(Ui.tv(this, "الآية " + Arabic.toAr(lr == null ? 1 : lr[1]), 15, Ui.withAlpha(Ui.OFFWHITE, 0.85f), false));
+    col.addView(Ui.tv(this, "الآية " + Arabic.toAr(lr == null ? 1 : lr[1]), 15, Ui.withAlpha(Ui.WHITE, 0.92f), false));
     c.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
     LinearLayout go = new LinearLayout(this);
     go.setGravity(Gravity.CENTER);
-    go.setBackground(Ui.rect(Ui.ORANGE, 20, 0, 0));
+    go.setBackground(Ui.rect(Ui.CHIP, 20, 0, 0));
     go.setPadding(Ui.dp(18), 0, Ui.dp(18), 0);
-    go.addView(Ui.icon(this, R.drawable.ic_play, 20, Ui.NAVY));
-    TextView gt = Ui.tv(this, "متابعة", 17, Ui.NAVY, true);
+    go.addView(Ui.icon(this, R.drawable.ic_play, 20, Ui.DEEP));
+    TextView gt = Ui.tv(this, "متابعة", 17, Ui.DEEP, true);
     gt.setGravity(Gravity.CENTER);
     gt.setPadding(Ui.dp(6), 0, 0, 0);
     go.addView(gt);
@@ -478,14 +484,14 @@ public class MainActivity extends Activity {
   View row(int n) {
     LinearLayout r = new LinearLayout(this);
     r.setGravity(Gravity.CENTER_VERTICAL);
-    r.setBackground(Ui.rect(Ui.card(), 18, Ui.dark ? Color.TRANSPARENT : Ui.withAlpha(Ui.NAVY, 0.08f), 1));
+    r.setBackground(Ui.rect(Ui.card(), 18, Ui.border(), 1));
     r.setElevation(Ui.dp(Ui.dark ? 0 : 3));
     r.setMinimumHeight(Ui.dp(76));
     r.setPadding(Ui.dp(16), Ui.dp(12), Ui.dp(14), Ui.dp(12));
-    TextView num = Ui.tv(this, Arabic.toAr(n), 17, Ui.NAVY, true);
+    TextView num = Ui.tv(this, Arabic.toAr(n), 17, Ui.text(), true);
     num.setGravity(Gravity.CENTER);
     num.setIncludeFontPadding(false);
-    num.setBackground(Ui.rect(Ui.ORANGE, 24, 0, 0));
+    num.setBackground(Ui.rect(Ui.mint(), 24, 0, 0));
     r.addView(num, new LinearLayout.LayoutParams(Ui.dp(46), Ui.dp(46)));
     LinearLayout col = new LinearLayout(this);
     col.setOrientation(LinearLayout.VERTICAL);
@@ -495,7 +501,7 @@ public class MainActivity extends Activity {
     LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, -2, 1f);
     cl.setMarginStart(Ui.dp(16));
     r.addView(col, cl);
-    r.addView(Ui.icon(this, R.drawable.ic_chevron, 24, Ui.ORANGE));
+    r.addView(Ui.icon(this, R.drawable.ic_chevron, 24, Ui.accent()));
     r.setClickable(true);
     r.setOnClickListener(v -> {
       hideKeyboard();
@@ -512,6 +518,7 @@ public class MainActivity extends Activity {
   void openSurah(int n, int ayah) {
     surah = new SurahScreen(this, n, ayah);
     set(surah.root);
+    bars(Ui.primary());
     surah.root.setAlpha(0f);
     surah.root.setTranslationY(Ui.dp(24));
     surah.root.animate().alpha(1f).translationY(0f).setDuration(240).start();

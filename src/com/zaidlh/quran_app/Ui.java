@@ -9,17 +9,29 @@ import android.view.View;
 import android.widget.TextView;
 
 final class Ui {
-  static final int OFFWHITE = 0xFFF5F2EA, NAVY = 0xFF1E2A44, ORANGE = 0xFFFF6B1A, NAVY_CARD = 0xFF2A3859;
+  static final int WHITE = 0xFFFFFFFF, DEEP = 0xFF0B4D3B, CHIP = 0xFFDDF3EC, GOLD = 0xFFF2C14E;
   static boolean dark = false;
   static Typeface amiri, amiriBold;
   static float density = 1f;
 
-  static int bg() { return dark ? NAVY : OFFWHITE; }
-  static int card() { return dark ? NAVY_CARD : OFFWHITE; }
-  static int text() { return dark ? OFFWHITE : NAVY; }
-  static int sub() { return withAlpha(text(), 0.74f); }
-  static int border() { return withAlpha(text(), 0.14f); }
-  static int hero() { return dark ? NAVY_CARD : NAVY; }
+  static int bg() { return dark ? 0xFF0D1A17 : 0xFFF6F9F8; }
+  static int card() { return dark ? 0xFF15251F : WHITE; }
+  static int text() { return dark ? 0xFFEAF5F0 : DEEP; }
+  static int sub() { return withAlpha(text(), dark ? 0.70f : 0.76f); }
+  static int border() { return dark ? 0xFF1F3A31 : 0xFFE3EFEA; }
+  static int primary() { return dark ? 0xFF1B7F62 : 0xFF0E6B55; }
+  static int accent() { return dark ? 0xFF3FBF8F : 0xFF0F8A62; }
+  static int onAccent() { return dark ? 0xFF0D1A17 : WHITE; }
+  static int mint() { return dark ? 0xFF1F3A31 : CHIP; }
+  static int mintStrong() { return dark ? 0xFF2B5A49 : 0xFFBFE8D9; }
+
+  /** Header / hero gradient: primary green, slightly lighter at the end. */
+  static GradientDrawable headerBg(float radiusDp) {
+    GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+        new int[] {primary(), dark ? 0xFF22906F : 0xFF14866A});
+    g.setCornerRadius(dp(radiusDp));
+    return g;
+  }
 
   static int withAlpha(int c, float a) { return (c & 0x00FFFFFF) | ((int) (a * 255) << 24); }
   static int dp(float v) { return Math.round(v * density); }

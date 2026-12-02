@@ -144,7 +144,7 @@ final class Notifs {
     }
     RemoteViews big = new RemoteViews(c.getPackageName(), R.layout.notif_big);
     NotifArt.fill(c, big, title);
-    big.setTextViewText(R.id.n_sub, text);
+    big.setTextViewText(R.id.n_sub, text.replace(" · ", "\n"));
     big.setViewVisibility(R.id.n_ctl, android.view.View.GONE);
     if (pTotal > 0) {
       big.setProgressBar(R.id.n_bar, pTotal, pDone, false);

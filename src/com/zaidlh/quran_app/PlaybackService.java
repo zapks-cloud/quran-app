@@ -20,7 +20,7 @@ import android.widget.RemoteViews;
 /** Foreground media service: keeps the process alive during playback and shows the media notification. */
 public final class PlaybackService extends Service {
   static final int ID = 2001;
-  static final String CH = "playback";
+  static final String CH = "playback2";
   static PlaybackService inst;
   MediaSession session;
   final Handler h = new Handler();
@@ -30,11 +30,16 @@ public final class PlaybackService extends Service {
 
   static void ensureChannel(Context c) {
     if (Build.VERSION.SDK_INT < 26) return;
-    NotificationChannel ch = new NotificationChannel(CH, "تشغيل القرآن", NotificationManager.IMPORTANCE_LOW);
+    NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+    try { nm.deleteNotificationChannel("playback"); } catch (Throwable ignored) { }
+    // default importance (no sound, no vibration): the old LOW channel was filed under "Silent" and could be folded by the OEM
+    NotificationChannel ch = new NotificationChannel(CH, "تشغيل القرآن", NotificationManager.IMPORTANCE_DEFAULT);
     ch.setDescription("أزرار التحكم بتلاوة السورة");
     ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
     ch.setShowBadge(false);
-    ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).createNotificationChannel(ch);
+    ch.setSound(null, null);
+    ch.enableVibration(false);
+    nm.createNotificationChannel(ch);
   }
 
   /** Called by the surah screen when playback state changed. */
@@ -42,11 +47,13 @@ public final class PlaybackService extends Service {
     SurahScreen s = SurahScreen.live;
     boolean want = s != null && s.wantNotification();
     if (inst != null) { inst.refresh(); return; }
+    NLog.add(c, "playback sync: service not running, want=" + want);
     if (!want) return;
     try {
       Intent i = new Intent(c, PlaybackService.class);
       if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
-    } catch (Exception ignored) { }
+      NLog.add(c, "playback startForegroundService called");
+    } catch (Throwable t) { NLog.add(c, "playback startForegroundService EXCEPTION " + t); }
   }
 
   static void stopIfIdle() {
@@ -69,6 +76,7 @@ public final class PlaybackService extends Service {
   }
 
   @Override public int onStartCommand(Intent i, int flags, int id) {
+    NLog.add(this, "playback onStartCommand action=" + (i == null ? null : i.getAction()));
     String act = i == null ? null : i.getAction();
     SurahScreen s = SurahScreen.live;
     if (act != null && s != null) {
@@ -86,6 +94,18 @@ public final class PlaybackService extends Service {
   }
 
   void refresh() {
+    try { refresh0(); } catch (Throwable t) {
+      logOnce("playback refresh EXCEPTION " + t);
+      try {
+        SurahScreen s = SurahScreen.live;
+        String title = s == null ? "القرآن الكريم" : "سورة " + Surahs.NAMES[s.n - 1];
+        Intent oi = new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        post(plain(title, "تلاوة القرآن", PendingIntent.getActivity(this, 5, oi, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)), s != null && s.playing);
+      } catch (Throwable t2) { logOnce("playback plain fallback EXCEPTION " + t2); }
+    }
+  }
+
+  void refresh0() {
     SurahScreen s = SurahScreen.live;
     if (s == null || !s.wantNotification()) { shutdown(); return; }
     Arabic.latin = s.a.store.latin();
@@ -112,7 +132,7 @@ public final class PlaybackService extends Service {
     Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
     RemoteViews big = new RemoteViews(getPackageName(), R.layout.notif_big);
     NotifArt.fill(this, big, title);
-    big.setTextViewText(R.id.n_sub, "القارئ: " + reciter + " · " + sub);
+    big.setTextViewText(R.id.n_sub, "القارئ: " + reciter + "\n" + sub);
     big.setProgressBar(R.id.n_bar, 1000, prog, false);
     big.setTextViewText(R.id.n_t1, fmt(pos));
     big.setTextViewText(R.id.n_t2, fmt(dur));
@@ -145,14 +165,14 @@ public final class PlaybackService extends Service {
     if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_LOW);
     h.removeCallbacks(tick);
     if (playing) h.postDelayed(tick, 1000);
-    String key = "";
+    curProg = prog; curPlaying = playing;
     Notification n = null;
     int stepUsed = -1;
     try { if (minStep == 0) { n = b.build(); if (post(n, playing)) stepUsed = 0; } } catch (Throwable t) { logOnce("playback custom+decorated EXCEPTION " + t); }
     if (stepUsed < 0 && minStep <= 1) {
       try { b.setStyle(null); n = b.build(); if (post(n, playing)) stepUsed = 1; } catch (Throwable t) { logOnce("playback custom plain EXCEPTION " + t); }
     }
-    if (stepUsed < 0 && post(plain(title, sub + " · " + reciter, open), playing)) stepUsed = 2;
+    if (stepUsed < 0 && post(plain(title, "القارئ: " + reciter + " · " + sub, open), playing)) stepUsed = 2;
     if (stepUsed < 0) { logOnce("playback ALL steps failed"); shutdown(); return; }
     final int su = stepUsed;
     if (su != lastStep || playing != lastPlaying) {
@@ -167,7 +187,9 @@ public final class PlaybackService extends Service {
     }
   }
 
-  int minStep = 0;
+  int minStep = 2; // user request: playback is a plain standard notification (custom card kept for reminders only)
+  int curProg;
+  boolean curPlaying;
   int lastStep = -2;
   boolean lastPlaying;
   String lastMsg = "";
@@ -177,10 +199,13 @@ public final class PlaybackService extends Service {
   Notification plain(String title, String text, PendingIntent open) {
     Notification.Builder f = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
     f.setSmallIcon(R.drawable.ic_notif).setContentTitle(title).setContentText(text).setColor(0xFF114232)
-        .setOnlyAlertOnce(true).setShowWhen(false).setContentIntent(open)
+        .setOnlyAlertOnce(true).setShowWhen(false).setContentIntent(open).setOngoing(curPlaying)
+        .setVisibility(Notification.VISIBILITY_PUBLIC).setCategory(Notification.CATEGORY_SERVICE)
         .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_prev), "السابقة", act("PREV", 1)).build())
-        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_pause), "تشغيل/إيقاف", act("PP", 2)).build())
+        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, curPlaying ? R.drawable.ic_n_pause : R.drawable.ic_n_play), curPlaying ? "إيقاف مؤقت" : "تشغيل", act("PP", 2)).build())
         .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_next), "التالية", act("NEXT", 3)).build());
+    if (curProg > 0) f.setProgress(1000, curProg, false);
+    if (Build.VERSION.SDK_INT < 26) f.setPriority(Notification.PRIORITY_LOW);
     return f.build();
   }
 

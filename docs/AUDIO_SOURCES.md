@@ -31,6 +31,11 @@ Timing reads come from `https://www.mp3quran.net/api/v3/ayat_timing/reads`, matc
 Checked on 2026-12-02: 299 recitations, all https; HEAD on the first, middle and last listed surah of each (894 files) all answered 200; 115 recitations have timing data, and for 21 of those some surahs fail the app's validity rules (then those surahs play without highlight). Timing end versus real file length was compared for 12 random recitations (surah 112): within 3 seconds.
 Same terms and attribution as above.
 
+## Estimated ayah highlight (v2.6.2)
+
+For recitations without timing data (and for the 438 surahs whose timing fails the validity rule) the app estimates the ayah boundaries: it fetches the real timings of the five built-in reciters for that surah, keeps the 3 whose surah length is closest to the real file duration, averages their normalised ayah boundaries and scales them to the real duration. The highlight is labelled "تقريبي".
+Measured on 141 (recitation, surah) pairs from 18 recitations that do have real timing (surahs 1, 18, 36, 55, 67, 78, 93, 112), comparing the estimate with the real timing: ayah shown correctly 53% of the time, within one ayah 86%, mean absolute boundary error 7.2 s (3.2% of the file length; about 1 to 2 s for short surahs, 13 to 18 s for surahs 18 and 36). Estimating from ayah text length alone scored 43% / 79% / 3.8%.
+
 ## Ayah-by-ayah files (fallback)
 
 Source: Al Quran Cloud / Islamic Network CDN (https://cdn.islamic.network), through https://api.alquran.cloud/v1. Terms: https://alquran.cloud/terms-and-conditions. Copyright stays with the reciters.

@@ -12,9 +12,10 @@ import org.json.JSONObject;
 /** Reciter catalogue: the 5 built-in reciters, plus every reciter/moshaf from the mp3quran.net API (loaded at runtime, cached on disk). */
 final class Reciters {
   static final class R {
-    String id, name, server;
+    String id, name, rname, mname, server; // name = full display name; rname = reciter; mname = recitation (riwaya) name
     int read = -1;      // mp3quran ayat_timing read id, -1 = no timing data
     boolean builtin;
+    boolean exact() { return read >= 0; }
     boolean[] has = new boolean[115]; // has[n] = surah n is available
   }
 
@@ -29,7 +30,8 @@ final class Reciters {
     for (int i = 0; i < Api.RECITER_IDS.length; i++) {
       R r = new R();
       r.id = Api.RECITER_IDS[i];
-      r.name = Api.RECITER_NAMES[i];
+      r.name = r.rname = Api.RECITER_NAMES[i];
+      r.mname = "";
       r.server = "https://cdn.mp3quran.net/audio/" + Api.FULL_FOLDER[i] + "/";
       r.read = Api.FULL_READ[i];
       r.builtin = true;
@@ -48,7 +50,12 @@ final class Reciters {
       File f = cacheFile(c);
       if (f.isFile()) {
         JSONObject o = new JSONObject(new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8"));
-        fetchedAt = o.optLong("t", 0);
+        fetchedAt = o.optInt("ver", 1) >= 2 ? o.optLong("t", 0) : 0; // an old-format cache is shown but refreshed at once
+        JSONArray bi = o.optJSONArray("b");
+        if (bi != null) for (int i = 0; i < bi.length(); i++) {
+          JSONObject b = bi.getJSONObject(i);
+          for (R r : l) if (r.id.equals(b.optString("id"))) { r.rname = b.optString("n", r.rname); r.mname = b.optString("m", ""); }
+        }
         addFromCache(l, o.getJSONArray("v"));
       }
     } catch (Throwable e) { NLog.add(c, "reciters cache unreadable: " + e); }
@@ -61,7 +68,8 @@ final class Reciters {
       JSONObject o = v.getJSONObject(i);
       R r = new R();
       r.id = "mq:" + o.getInt("i");
-      r.name = o.getString("n");
+      r.rname = o.getString("n");
+      r.mname = o.optString("m", "");
       r.server = o.getString("s");
       r.read = o.optInt("r", -1);
       for (String p : o.getString("l").split(",")) {
@@ -69,6 +77,34 @@ final class Reciters {
       }
       l.add(r);
     }
+    finalizeNames(l);
+  }
+
+  private static void finalizeNames(List<R> l) {
+    Map<String, Integer> cnt = new HashMap<>();
+    for (R r : l) { String k = norm(r.rname); cnt.put(k, cnt.containsKey(k) ? cnt.get(k) + 1 : 1); }
+    for (R r : l) r.name = (cnt.get(norm(r.rname)) > 1 && !r.mname.isEmpty()) ? r.rname + " - " + r.mname : r.rname;
+  }
+
+  /** Reciters grouped by name (a group with several recitations is an accordion in the sheet). Exact-timing reciters first. q filters by reciter or recitation name. */
+  static List<List<R>> groups(Context c, String q) {
+    java.util.LinkedHashMap<String, List<R>> m = new java.util.LinkedHashMap<>();
+    for (R r : list(c)) {
+      if (!matches(r, q)) continue;
+      String k = norm(r.rname);
+      List<R> g = m.get(k);
+      if (g == null) { g = new ArrayList<>(); m.put(k, g); }
+      g.add(r);
+    }
+    List<List<R>> ex = new ArrayList<>(), es = new ArrayList<>();
+    for (List<R> g : m.values()) {
+      List<R> a = new ArrayList<>(), b = new ArrayList<>();
+      for (R r : g) (r.exact() ? a : b).add(r);
+      a.addAll(b);
+      (a.get(0).exact() ? ex : es).add(a);
+    }
+    ex.addAll(es);
+    return ex;
   }
 
   /** Number of reciters beyond the built-in 5 (0 = API list not loaded yet). */
@@ -103,7 +139,7 @@ final class Reciters {
   static boolean matches(R r, String q) {
     String nq = norm(q).trim();
     if (nq.isEmpty()) return true;
-    String hay = norm(r.name);
+    String hay = norm(r.rname + " " + r.mname);
     for (String w : nq.split("\\s+")) if (!hay.contains(w)) return false;
     return true;
   }
@@ -126,6 +162,7 @@ final class Reciters {
       java.util.Set<String> bs = new java.util.HashSet<>();
       for (R r : b) bs.add(r.server);
       JSONArray out = new JSONArray();
+      JSONArray binfo = new JSONArray();
       for (int i = 0; i < rs.length(); i++) {
         JSONObject o = rs.getJSONObject(i);
         JSONArray ms = o.getJSONArray("moshaf");
@@ -136,17 +173,23 @@ final class Reciters {
           String sv = m.optString("server", "");
           if (!sv.startsWith("https://")) continue;
           if (!sv.endsWith("/")) sv += "/";
-          if (bs.contains(sv)) continue; // already a built-in
+          if (bs.contains(sv)) { // already a built-in: keep the API's names for it
+            for (R br : b) if (br.server.equals(sv)) binfo.put(new JSONObject().put("id", br.id).put("n", o.getString("name").trim()).put("m", m.optString("name", "").trim()));
+            continue;
+          }
           String nm = o.getString("name").trim();
-          if (cnt > 1) nm += " - " + m.optString("name", "").trim();
           Integer rd = reads.get(sv);
-          out.put(new JSONObject().put("i", m.getInt("id")).put("n", nm).put("s", sv).put("l", m.optString("surah_list", "")).put("r", rd == null ? -1 : rd));
+          out.put(new JSONObject().put("i", m.getInt("id")).put("n", nm).put("m", m.optString("name", "").trim()).put("s", sv).put("l", m.optString("surah_list", "")).put("r", rd == null ? -1 : rd));
         }
       }
       if (out.length() < 50) throw new Exception("list too short: " + out.length());
-      JSONObject root = new JSONObject().put("t", System.currentTimeMillis()).put("v", out);
+      JSONObject root = new JSONObject().put("t", System.currentTimeMillis()).put("ver", 2).put("v", out).put("b", binfo);
       java.nio.file.Files.write(cacheFile(c).toPath(), root.toString().getBytes("UTF-8"));
       List<R> l = builtins();
+      for (int i = 0; i < binfo.length(); i++) {
+        JSONObject bj = binfo.getJSONObject(i);
+        for (R r : l) if (r.id.equals(bj.getString("id"))) { r.rname = bj.getString("n"); r.mname = bj.getString("m"); }
+      }
       addFromCache(l, out);
       fetchedAt = System.currentTimeMillis();
       all = l;

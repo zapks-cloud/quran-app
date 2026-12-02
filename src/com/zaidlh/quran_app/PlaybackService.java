@@ -134,6 +134,7 @@ public final class PlaybackService extends Service {
     String title = "سورة " + Surahs.NAMES[s.n - 1];
     String sub = s.ayahs == null ? "" : "الآية " + Arabic.toAr(s.cur + 1) + " من " + Arabic.toAr(s.ayahs.length);
     if (s.full && s.tSt == null) sub = "السورة كاملة";
+    else if (s.full && s.est) sub += " · تقريبي";
     String reciter = Reciters.name(this, s.a.store.reciter());
     int pos = 0, dur = 0;
     try { if (s.mp != null && s.mpReady) { pos = s.mp.getCurrentPosition(); dur = s.mp.getDuration(); } } catch (Exception ignored) { }

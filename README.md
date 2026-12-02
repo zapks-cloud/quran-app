@@ -26,7 +26,7 @@ MIT, copyright ZA ID LH.
 
 ## Recitation audio
 
-Recitations are streamed, never bundled. By default the app plays one full-surah file per surah from mp3quran.net and highlights the ayah being recited using mp3quran.net timing data. It falls back to ayah-by-ayah files from Al Quran Cloud if a full file or its timings cannot be loaded. Since 2.6.1 the reciter list (244 reciters, 299 recitations at the time of writing) is loaded from the mp3quran.net API at runtime and cached on the device; only the surahs a recitation actually has are playable, and reciters without timing data play the full surah without ayah highlight. Sources, checks and terms: [docs/AUDIO_SOURCES.md](docs/AUDIO_SOURCES.md).
+Recitations are streamed, never bundled. By default the app plays one full-surah file per surah from mp3quran.net and highlights the ayah being recited using mp3quran.net timing data. It falls back to ayah-by-ayah files from Al Quran Cloud if a full file or its timings cannot be loaded. Since 2.6.1 the reciter list (244 reciters, 299 recitations at the time of writing) is loaded from the mp3quran.net API at runtime and cached on the device; only the surahs a recitation actually has are playable, and reciters without timing data get an estimated ayah highlight (labelled تقريبي). Sources, checks and terms: [docs/AUDIO_SOURCES.md](docs/AUDIO_SOURCES.md).
 
 ## Adhkar data
 

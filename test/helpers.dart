@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:quran_app/data/api.dart';
+import 'package:quran_app/installer.dart';
 
 /// Serves recorded alquran.cloud responses (test/fixtures). Surahs without a
 /// fixture return 404 so error states can be exercised.
@@ -106,5 +107,25 @@ class FakePlayer extends AudioPlayer {
   void finish() {
     _ps = ProcessingState.completed;
     _state.add(ProcessingState.completed);
+  }
+}
+
+class FakeInstaller implements Installer {
+  FakeInstaller({this.supported = true, this.code = 1, this.result = InstallResult.started, String? dir})
+      : dir = dir ?? Directory.systemTemp.createTempSync('qapk').path;
+  @override
+  final bool supported;
+  final int code;
+  final String dir;
+  InstallResult result;
+  final List<String> installed = [];
+  @override
+  Future<AppVersion> appVersion() async => AppVersion(code, '1.0.0');
+  @override
+  Future<String> downloadDir() async => dir;
+  @override
+  Future<InstallResult> install(String apkPath) async {
+    installed.add(apkPath);
+    return result;
   }
 }

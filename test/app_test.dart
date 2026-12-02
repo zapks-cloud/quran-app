@@ -27,6 +27,8 @@ Future<void> pumpApp(WidgetTester t, Store store,
   await t.pumpWidget(QuranApp(
     store: store,
     api: fixtureApi(failing: failing ?? {}, log: log),
+    installer: FakeInstaller(supported: false),
+    splashDuration: Duration.zero,
     playerFactory: () => player = (FakePlayer()..also(players.add)),
   ));
   await t.pumpAndSettle();

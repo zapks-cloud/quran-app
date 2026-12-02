@@ -5,10 +5,14 @@ import 'package:just_audio/just_audio.dart';
 
 import 'data/api.dart';
 import 'data/store.dart';
+import 'data/update.dart';
 import 'home_page.dart';
+import 'installer.dart';
 import 'placeholder_page.dart';
 import 'surah_controller.dart';
+import 'splash_page.dart';
 import 'surah_page.dart';
+import 'update_page.dart';
 import 'theme.dart';
 
 Future<void> main() async {
@@ -18,12 +22,22 @@ Future<void> main() async {
 }
 
 class QuranApp extends StatefulWidget {
-  const QuranApp(
-      {super.key, required this.store, required this.api, this.playerFactory});
+  const QuranApp({
+    super.key,
+    required this.store,
+    required this.api,
+    this.playerFactory,
+    this.installer,
+    this.updates,
+    this.splashDuration = const Duration(milliseconds: 1600),
+  });
   final Store store;
   final QuranApi api;
   // Injection point for tests; defaults to a real just_audio player.
   final AudioPlayer Function()? playerFactory;
+  final Installer? installer;
+  final UpdateService? updates;
+  final Duration splashDuration;
 
   @override
   State<QuranApp> createState() => _QuranAppState();
@@ -56,13 +70,91 @@ class _QuranAppState extends State<QuranApp> {
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
       themeMode: _mode,
-      home: Shell(
-        store: widget.store,
-        api: widget.api,
-        playerFactory: widget.playerFactory,
-        dark: _mode == ThemeMode.dark,
-        onToggleTheme: _toggle,
+      home: Launcher(
+        installer: widget.installer ?? PlatformInstaller(),
+        updates: widget.updates ?? UpdateService(),
+        splashDuration: widget.splashDuration,
+        shell: (context) => Shell(
+          store: widget.store,
+          api: widget.api,
+          playerFactory: widget.playerFactory,
+          dark: _mode == ThemeMode.dark,
+          onToggleTheme: _toggle,
+        ),
       ),
+    );
+  }
+}
+
+/// Start page, then (Android only) the update page when update.json has a
+/// newer versionCode, then the app shell.
+class Launcher extends StatefulWidget {
+  const Launcher({
+    super.key,
+    required this.installer,
+    required this.updates,
+    required this.splashDuration,
+    required this.shell,
+  });
+  final Installer installer;
+  final UpdateService updates;
+  final Duration splashDuration;
+  final WidgetBuilder shell;
+
+  @override
+  State<Launcher> createState() => _LauncherState();
+}
+
+class _LauncherState extends State<Launcher> {
+  bool _ready = false;
+  bool _skipUpdate = false;
+  UpdateInfo? _update;
+  AppVersion _version = const AppVersion(0, '');
+
+  @override
+  void initState() {
+    super.initState();
+    _boot();
+  }
+
+  Future<void> _boot() async {
+    final minSplash = Future<void>.delayed(widget.splashDuration);
+    UpdateInfo? update;
+    if (widget.installer.supported) {
+      try {
+        _version = await widget.installer.appVersion();
+        if (mounted) setState(() {});
+        update = await widget.updates.check(_version.code);
+      } catch (_) {}
+    }
+    await minSplash;
+    if (!mounted) return;
+    setState(() {
+      _update = update;
+      _ready = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget child;
+    if (!_ready) {
+      child = SplashPage(key: const ValueKey('s'), version: _version.name);
+    } else if (_update != null && !_skipUpdate) {
+      child = UpdatePage(
+        key: const ValueKey('u'),
+        info: _update!,
+        currentName: _version.name,
+        service: widget.updates,
+        installer: widget.installer,
+        onLater: () => setState(() => _skipUpdate = true),
+      );
+    } else {
+      child = KeyedSubtree(key: const ValueKey('app'), child: widget.shell(context));
+    }
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 250),
+      child: child,
     );
   }
 }

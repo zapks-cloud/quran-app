@@ -1,35 +1,31 @@
-# القرآن الكريم
+# القرآن الكريم (Quran App)
 
-تطبيق أندرويد للقرآن الكريم بواجهة عربية كاملة (RTL) وتصميم هادئ يريح العين، مع وضع ليلي ونهاري. يُبنى صفحةً صفحة.
+تطبيق Flutter للقراءة والاستماع للقرآن الكريم، يعمل على أندرويد وiOS من قاعدة كود واحدة.
 
-## الصفحات الحالية
+A Flutter Quran reader and player for Android and iOS (single codebase). Arabic, RTL, light and dark themes.
 
-1. **الرئيسية:** قائمة السور الـ 114، بحث بالاسم أو الرقم، بطاقة «متابعة القراءة».
-2. **صفحة السورة:** النص العثماني آية بآية، البسملة، التلاوة آية بآية بخمسة قرّاء، شريط تشغيل (تشغيل/إيقاف، السابقة/التالية، تشغيل السورة كاملة، اختيار القارئ)، وحفظ آخر موضع قراءة.
+## Features
+- Surah list (114 surahs) with search that ignores tashkeel and alef / ya / ta marbuta forms (typing "بقر" finds Al-Baqarah) and accepts the surah number.
+- "Continue reading" card, backed by the last saved surah and ayah.
+- Surah page: Uthmani text from [alquran.cloud](https://alquran.cloud/api), basmala rules (shown above every surah except Al-Fatihah and At-Tawbah, stripped from ayah 1 when the API includes it), one card per ayah.
+- Player bar: ayah play/pause, previous / next, play the whole surah (continues into the next surah), five reciters (Alafasy, Husary, Minshawi, Abdul Basit Murattal, Sudais). Changing the reciter keeps the current ayah.
+- In-memory cache (a surah is fetched once per session), loading indicator, error message with a retry button, per-ayah audio error messages.
+- Palette: off-white `#F5F2EA`, navy `#1E2A44`, orange `#FF6B1A`.
 
-القرّاء: مشاري العفاسي، محمود خليل الحصري، محمد صديق المنشاوي، عبد الباسط عبد الصمد (مرتل)، عبد الرحمن السديس.
-
-## التنزيل
-
-أحدث APK موقّع في [الإصدارات](https://github.com/zapks-cloud/quran-app/releases/latest). يتطلب أندرويد 7.0 أو أحدث. التحديثات تُثبَّت فوق النسخة السابقة لأن التوقيع واحد، وينبّهك التطبيق عند صدور إصدار أحدث (من خلال `update.json`).
-
-## البنية
-
-واجهة التطبيق صفحة ويب في ملف واحد (`android/assets/index.html`) بلا أي مكتبة خارجية، يعرضها `WebView` داخل نشاط واحد (`MainActivity`). الخطوط (أميري، نوتو نسخ) مضمّنة في التطبيق. النص والتلاوة من [AlQuran Cloud API](https://alquran.cloud/api)، وبيانات السور الـ 114 مضمّنة في الكود.
-
-التخزين المحلي: `quran.lastRead` (آخر سورة وآية)، `quran.reciter` (القارئ)، `quran.theme` (الوضع).
-
-## البناء
-
-يحتاج JDK 17 وأدوات Android SDK (build-tools 34 ومنصة android-34) ومفتاح توقيع:
-
+## Build
 ```
-cd android
-VERSION_CODE=1 VERSION_NAME=1.0.0 KEYSTORE=/path/key.p12 STOREPASS_FILE=/path/pass ./build.sh
+flutter pub get
+flutter test
+flutter build apk --release
 ```
 
-الناتج: `android/out/app.apk`.
+Live API check for all 114 surahs and 5 reciters: `dart run tool/check_all.dart`.
 
-## الترخيص
+## Releases
+Pushing a tag like `v1.0.0` runs `.github/workflows/release.yml`, which builds the Android APK (and an AAB when a release keystore is configured), an **unsigned** iOS IPA, and publishes them to GitHub Releases.
+The IPA must be signed before it can be installed.
 
-MIT © 2026 ZA ID LH. الخطوط: Amiri وNoto Naskh Arabic بترخيص SIL OFL.
+Optional repository secrets for a signed release build: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (optional). Without them the APK is signed with the debug key.
+
+## License
+MIT, copyright ZA ID LH.

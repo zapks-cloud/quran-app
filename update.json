@@ -1,8 +1,8 @@
 {
-  "versionCode": 9,
-  "versionName": "2.1.0",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.1.0/quran-app-2.1.0.apk",
-  "sha256": "3b601b0608cf6375fd06fe0036da8a38a2f75c3eac92f4e20b8407a0b39a8ea6",
-  "notes": "إضافة التفسير لكل آية (التفسير الميسر وتفسير الجلالين) في ورقة سفلية، مع حفظه على الجهاز للقراءة دون إنترنت.\nخيار عرض التفسير تحت الآية واختيار التفسير الافتراضي من الإعدادات.\nصفحة تحديث بتصميم جديد.",
+  "versionCode": 10,
+  "versionName": "2.1.1",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.1.1/quran-app-2.1.1.apk",
+  "sha256": "cef213455a2b1196d721c528e4190e7425200aa180dbae7660479b7fd722d704",
+  "notes": "إصلاح ورقة التفسير السفلية: تظهر فوق شريط التشغيل دون تداخل، وأزرار النسخ والإغلاق بحجم مريح، ومقبض سحب للإغلاق، وسطر مصدر أنظف.",
   "force": false
 }

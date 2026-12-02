@@ -140,7 +140,6 @@ final class SurahScreen {
     body.addView(player, plp);
     player.addOnLayoutChangeListener((v, l, tp, rr, bb, ol, ot, or2, ob) -> {
       updateListPad();
-      if (sheet != null) sheet.setPadding(0, 0, 0, player.getHeight());
     });
 
     int soft = Ui.withAlpha(Ui.WHITE, 0.14f);
@@ -750,9 +749,38 @@ final class SurahScreen {
     });
   }
 
+  /** Small grab bar (40x4dp) at the top; dragging it down closes the sheet. */
+  View handleView() {
+    FrameLayout h = new FrameLayout(a);
+    View bar = new View(a);
+    bar.setBackground(Ui.rect(Ui.withAlpha(Ui.WHITE, 0.40f), 2, 0, 0));
+    h.addView(bar, new FrameLayout.LayoutParams(Ui.dp(40), Ui.dp(4), Gravity.CENTER));
+    h.setLayoutParams(new LinearLayout.LayoutParams(-1, Ui.dp(28)));
+    h.setOnTouchListener(new View.OnTouchListener() {
+      float y0;
+      public boolean onTouch(View v, android.view.MotionEvent e) {
+        if (sheet == null) return false;
+        switch (e.getActionMasked()) {
+          case android.view.MotionEvent.ACTION_DOWN: y0 = e.getRawY(); return true;
+          case android.view.MotionEvent.ACTION_MOVE:
+            sheet.setTranslationY(Math.max(0f, e.getRawY() - y0));
+            return true;
+          case android.view.MotionEvent.ACTION_UP:
+          case android.view.MotionEvent.ACTION_CANCEL:
+            if (sheet.getTranslationY() > Ui.dp(100)) closeSheet();
+            else sheet.animate().translationY(0f).setDuration(160).start();
+            return true;
+        }
+        return false;
+      }
+    });
+    return h;
+  }
+
   boolean closeSheet() {
     if (sheet == null) return false;
     final View sh = sheet, sc = scrim;
+    if (player != null) player.setVisibility(View.VISIBLE);
     sheet = null;
     scrim = null;
     sheetAyah = -1;
@@ -766,7 +794,7 @@ final class SurahScreen {
     sheetAyah = k;
     if (sheet == null) {
       scrim = new View(a);
-      scrim.setBackgroundColor(0x99000000);
+      scrim.setBackgroundColor(0x80000000);
       scrim.setClickable(true);
       scrim.setOnClickListener(v -> closeSheet());
       scrim.setAlpha(0f);
@@ -783,6 +811,7 @@ final class SurahScreen {
       body.addView(scrim, idx < 0 ? body.getChildCount() : idx, new FrameLayout.LayoutParams(-1, -1));
       FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
       body.addView(sheet, body.indexOfChild(player), sp);
+      player.setVisibility(View.GONE);
       scrim.animate().alpha(1f).setDuration(180).start();
       sheet.setTranslationY(Ui.dp(300));
       sheet.animate().translationY(0f).setDuration(220).start();
@@ -797,8 +826,8 @@ final class SurahScreen {
     final String ed = a.store.tafsirEd();
     final String[] tf = tafsirLocal.get(ed);
     sheet.removeAllViews();
-    int pad = (player != null ? player.getHeight() : 0);
-    sheet.setPadding(0, 0, 0, pad);
+    sheet.addView(handleView());
+    sheet.setPadding(0, 0, 0, 0);
     int maxH = Math.round(body.getHeight() * 0.72f);
     // header: ayah number + Uthmani text + gold divider + tafsir, one scroll area
     ScrollView sv = new ScrollView(a);
@@ -846,7 +875,7 @@ final class SurahScreen {
       tt.setLineSpacing(0f, 1.6f);
       tt.setTextIsSelectable(true);
       col.addView(tt);
-      TextView src = Ui.ui(a, "المصدر: " + Api.tafsirName(ed) + " · alquran.cloud", 12, Ui.onBarSub(), false);
+      TextView src = Ui.ui(a, Api.tafsirName(ed), 12, Ui.onBarSub(), false);
       src.setPadding(0, Ui.dp(14), 0, 0);
       col.addView(src);
     } else if (msgText != null) {
@@ -864,40 +893,37 @@ final class SurahScreen {
     }
     sv.addView(col);
     sheet.addView(sv, new LinearLayout.LayoutParams(-1, -2));
-    // bottom row: tafsir name (subtitle), copy, round close
+    // bottom row: copy on the right, close on the left (RTL: first child is on the right)
     LinearLayout bot = new LinearLayout(a);
     bot.setGravity(Gravity.CENTER_VERTICAL);
-    bot.setPadding(Ui.dp(20), Ui.dp(8), Ui.dp(20), Ui.dp(12));
-    LinearLayout nc = new LinearLayout(a);
-    nc.setOrientation(LinearLayout.VERTICAL);
-    nc.addView(Ui.ui(a, Api.tafsirName(ed), 14, Ui.onBarSub(), true));
-    bot.addView(nc, new LinearLayout.LayoutParams(0, -2, 1f));
-    if (tf != null && msgText == null) {
-      final String copyText = sheetText;
-      TextView cp = Ui.button(a, "نسخ التفسير", Ui.withAlpha(Ui.PRIMARY, 0.18f), Ui.onBar());
-      cp.setTextSize(14);
-      cp.setPadding(Ui.dp(14), 0, Ui.dp(14), 0);
-      cp.setOnClickListener(v -> {
-        android.content.ClipboardManager cm = (android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("tafsir", copyText));
-        android.widget.Toast.makeText(a, "تم نسخ التفسير", android.widget.Toast.LENGTH_SHORT).show();
-      });
-      LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, Ui.dp(48));
-      cl.setMarginEnd(Ui.dp(10));
-      bot.addView(cp, cl);
-    }
-    FrameLayout cx = Ui.roundButton(a, R.drawable.ic_close, Ui.onBar(), Ui.withAlpha(Ui.WHITE, 0.14f), 48);
+    bot.setPadding(Ui.dp(20), Ui.dp(8), Ui.dp(20), Ui.dp(16) + bottomInset);
+    final boolean hasText = tf != null && msgText == null;
+    final String copyText = sheetText;
+    TextView cp = Ui.button(a, "نسخ التفسير", Ui.withAlpha(Ui.PRIMARY, 0.18f), Ui.onBar());
+    cp.setTextSize(15);
+    cp.setAlpha(hasText ? 1f : 0.4f);
+    cp.setOnClickListener(v -> {
+      if (!hasText) return;
+      android.content.ClipboardManager cm = (android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+      cm.setPrimaryClip(android.content.ClipData.newPlainText("tafsir", copyText));
+      android.widget.Toast.makeText(a, "تم نسخ التفسير", android.widget.Toast.LENGTH_SHORT).show();
+    });
+    LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, Ui.dp(48), 1f);
+    cl.setMarginEnd(Ui.dp(12));
+    bot.addView(cp, cl);
+    TextView cx = Ui.button(a, "إغلاق", Ui.PRIMARY, Ui.ON_PRIMARY);
+    cx.setTextSize(15);
     cx.setContentDescription("إغلاق");
     cx.setOnClickListener(v -> closeSheet());
-    bot.addView(cx, new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(48)));
+    bot.addView(cx, new LinearLayout.LayoutParams(0, Ui.dp(48), 1f));
     sheet.addView(bot);
     // cap the scroll area so the sheet never exceeds ~72% of the screen
     final int cap = maxH;
     sv.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
       public boolean onPreDraw() {
         sv.getViewTreeObserver().removeOnPreDrawListener(this);
-        if (cap > 0 && sv.getChildAt(0).getHeight() > cap - Ui.dp(80)) {
-          sv.getLayoutParams().height = cap - Ui.dp(80);
+        if (cap > 0 && sv.getChildAt(0).getHeight() > cap - Ui.dp(100) - bottomInset) {
+          sv.getLayoutParams().height = cap - Ui.dp(100) - bottomInset;
           sv.requestLayout();
         }
         return true;

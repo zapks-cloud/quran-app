@@ -66,9 +66,9 @@ final class SurahScreen {
     LinearLayout head = new LinearLayout(a);
     head.setOrientation(LinearLayout.HORIZONTAL);
     head.setGravity(Gravity.CENTER_VERTICAL);
-    head.setBackground(Ui.headerBg(0));
+    head.setBackground(Ui.headerBar());
     head.setPadding(Ui.dp(10), Ui.dp(8), Ui.dp(10), Ui.dp(8));
-    android.widget.FrameLayout back = Ui.roundButton(a, R.drawable.ic_back, Ui.WHITE, Ui.withAlpha(Ui.WHITE, 0.16f), 44);
+    android.widget.FrameLayout back = Ui.roundButton(a, R.drawable.ic_back, Ui.WHITE, Ui.soft(), 44);
     back.setContentDescription("رجوع");
     back.setOnClickListener(v -> a.closeSurah());
     head.addView(back, new LinearLayout.LayoutParams(Ui.dp(44), Ui.dp(44)));
@@ -99,14 +99,14 @@ final class SurahScreen {
     body.addView(list, new FrameLayout.LayoutParams(-1, -1));
 
     LinearLayout ld = new LinearLayout(a);
-    ld.setOrientation(LinearLayout.VERTICAL);
+    ld.setOrientation(Ui.dark ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
     ld.setGravity(Gravity.CENTER);
     spinner = new ProgressBar(a);
     spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Ui.accent()));
-    ld.addView(spinner, new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(48)));
-    TextView lt = Ui.tv(a, "جارٍ التحميل…", 16, Ui.sub(), false);
+    ld.addView(spinner, new LinearLayout.LayoutParams(Ui.dp(Ui.dark ? 22 : 48), Ui.dp(Ui.dark ? 22 : 48)));
+    TextView lt = Ui.tv(a, "جارٍ التحميل…", 16, Ui.dark ? Ui.accent() : Ui.sub(), false);
     lt.setGravity(Gravity.CENTER);
-    lt.setPadding(0, Ui.dp(10), 0, 0);
+    lt.setPadding(Ui.dark ? Ui.dp(10) : 0, Ui.dark ? 0 : Ui.dp(10), 0, 0);
     ld.addView(lt);
     loader = ld;
     body.addView(loader, new FrameLayout.LayoutParams(-1, -1));
@@ -116,7 +116,8 @@ final class SurahScreen {
     player.setOrientation(LinearLayout.VERTICAL);
     float r = Ui.dp(24);
     android.graphics.drawable.GradientDrawable pg = new android.graphics.drawable.GradientDrawable();
-    pg.setColor(Ui.primary());
+    pg.setColor(Ui.playerBg());
+    if (Ui.dark) pg.setStroke(Ui.dp(1), Ui.withAlpha(0xFF3FBF8F, 0.20f));
     pg.setCornerRadii(new float[] {r, r, r, r, 0, 0, 0, 0});
     player.setBackground(pg);
     player.setElevation(Ui.dp(10));
@@ -128,7 +129,8 @@ final class SurahScreen {
       if (list.getPaddingBottom() != h + Ui.dp(8)) list.setPadding(0, 0, 0, h + Ui.dp(8));
     });
 
-    int soft = Ui.withAlpha(Ui.WHITE, 0.16f);
+    int soft = Ui.soft();
+    int bsoft = Ui.btnSoft();
     // collapsed (mini) row
     miniRow = new LinearLayout(a);
     miniRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -184,12 +186,12 @@ final class SurahScreen {
     fullBox.addView(row);
     LinearLayout row2 = new LinearLayout(a);
     row2.setGravity(Gravity.CENTER);
-    wholeBtn = Ui.button(a, "تشغيل السورة كاملة", soft, Ui.WHITE);
+    wholeBtn = Ui.button(a, "تشغيل السورة كاملة", bsoft, Ui.WHITE);
     wholeBtn.setTextSize(14);
     wholeBtn.setMaxLines(1);
     wholeBtn.setPadding(Ui.dp(8), 0, Ui.dp(8), 0);
     wholeBtn.setOnClickListener(v -> { whole = !whole; updateBar(); });
-    reciterBtn = Ui.button(a, "", soft, Ui.WHITE);
+    reciterBtn = Ui.button(a, "", bsoft, Ui.WHITE);
     reciterBtn.setTextSize(13);
     reciterBtn.setMaxLines(1);
     reciterBtn.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -225,9 +227,9 @@ final class SurahScreen {
     }
     @Override protected void onDraw(android.graphics.Canvas c) {
       float h = Ui.dp(hDp), y = (getHeight() - h) / 2f, w = getWidth();
-      p.setColor(Ui.withAlpha(Ui.WHITE, 0.35f));
+      p.setColor(Ui.withAlpha(Ui.WHITE, Ui.dark ? 0.25f : 0.35f));
       c.drawRoundRect(0, y, w, y + h, h / 2, h / 2, p);
-      p.setColor(Ui.CHIP);
+      p.setColor(Ui.dark ? Ui.accent() : Ui.CHIP);
       // RTL: fill grows from the right
       c.drawRoundRect(w - w * shown, y, w, y + h, h / 2, h / 2, p);
     }
@@ -311,9 +313,8 @@ final class SurahScreen {
     int ic = playing ? R.drawable.ic_pause : R.drawable.ic_play;
     playIcon.setImageResource(ic);
     miniPlayIcon.setImageResource(ic);
-    int soft = Ui.withAlpha(Ui.WHITE, 0.16f);
-    wholeBtn.setBackground(Ui.rect(whole ? Ui.CHIP : soft, 14, 0, 0));
-    wholeBtn.setTextColor(whole ? Ui.DEEP : Ui.WHITE);
+    wholeBtn.setBackground(Ui.rect(whole ? (Ui.dark ? Ui.accent() : Ui.CHIP) : Ui.btnSoft(), 14, 0, 0));
+    wholeBtn.setTextColor(whole ? (Ui.dark ? 0xFF0D1A17 : Ui.DEEP) : Ui.WHITE);
     int idx = Math.max(0, java.util.Arrays.asList(Api.RECITER_IDS).indexOf(a.store.reciter()));
     reciterBtn.setText(Api.RECITER_NAMES[idx]);
     kick();

@@ -304,20 +304,20 @@ public class MainActivity extends Activity {
     for (int i = 0; i < 3; i++) {
       final int k = i;
       boolean on = i == selected;
-      int col = on ? Ui.text() : Ui.withAlpha(Ui.text(), 0.62f);
+      int col = Ui.dark ? (on ? Ui.accent() : Ui.withAlpha(Ui.WHITE, 0.70f)) : (on ? Ui.text() : Ui.withAlpha(Ui.text(), 0.62f));
       LinearLayout t = new LinearLayout(this);
       t.setOrientation(LinearLayout.VERTICAL);
       t.setGravity(Gravity.CENTER_HORIZONTAL);
       t.setMinimumHeight(Ui.dp(64));
       View ind = new View(this);
       ind.setBackground(Ui.rect(on ? Ui.accent() : Color.TRANSPARENT, 2, 0, 0));
-      LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(Ui.dp(32), Ui.dp(3));
+      LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(Ui.dp(Ui.dark ? 40 : 32), Ui.dp(Ui.dark ? 4 : 3));
       t.addView(ind, il);
       android.widget.ImageView ic = Ui.icon(this, icons[i], 24, col);
       LinearLayout.LayoutParams icl = new LinearLayout.LayoutParams(Ui.dp(24), Ui.dp(24));
       icl.topMargin = Ui.dp(8);
       t.addView(ic, icl);
-      TextView tx = Ui.tv(this, labels[i], 12, col, true);
+      TextView tx = Ui.tv(this, labels[i], 12, col, !Ui.dark || on);
       tx.setGravity(Gravity.CENTER);
       LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
       tl.topMargin = Ui.dp(2);
@@ -356,10 +356,10 @@ public class MainActivity extends Activity {
   LinearLayout header(String title, boolean home) {
     LinearLayout h = new LinearLayout(this);
     h.setGravity(Gravity.CENTER_VERTICAL);
-    h.setBackground(Ui.headerBg(0));
+    h.setBackground(Ui.headerBar());
     h.setElevation(Ui.dp(4));
     h.setPadding(Ui.dp(16), Ui.dp(10), Ui.dp(16), Ui.dp(10));
-    int soft = Ui.withAlpha(Ui.WHITE, 0.14f);
+    int soft = Ui.soft();
     if (home && searching) {
       final EditText e = new EditText(this);
       e.setHint("ابحث باسم السورة أو رقمها");
@@ -488,16 +488,16 @@ public class MainActivity extends Activity {
     r.setElevation(Ui.dp(Ui.dark ? 0 : 3));
     r.setMinimumHeight(Ui.dp(76));
     r.setPadding(Ui.dp(16), Ui.dp(12), Ui.dp(14), Ui.dp(12));
-    TextView num = Ui.tv(this, Arabic.toAr(n), 17, Ui.text(), true);
+    TextView num = Ui.tv(this, Arabic.toAr(n), 17, Ui.dark ? Ui.WHITE : Ui.text(), true);
     num.setGravity(Gravity.CENTER);
     num.setIncludeFontPadding(false);
-    num.setBackground(Ui.rect(Ui.mint(), 24, 0, 0));
+    num.setBackground(Ui.dark ? Ui.rect(Ui.mint(), 24, Ui.accent(), 2) : Ui.rect(Ui.mint(), 24, 0, 0));
     r.addView(num, new LinearLayout.LayoutParams(Ui.dp(46), Ui.dp(46)));
     LinearLayout col = new LinearLayout(this);
     col.setOrientation(LinearLayout.VERTICAL);
     col.setGravity(Gravity.CENTER_VERTICAL);
     col.addView(Ui.tv(this, "سورة " + Surahs.NAMES[n - 1], 23, Ui.text(), true));
-    col.addView(Ui.tv(this, Arabic.ayahCount(Surahs.AYAHS[n - 1]) + " · " + (Surahs.MAKKI[n - 1] ? "مكية" : "مدنية"), 14, Ui.sub(), false));
+    col.addView(Ui.tv(this, Arabic.ayahCount(Surahs.AYAHS[n - 1]) + " · " + (Surahs.MAKKI[n - 1] ? "مكية" : "مدنية"), 14, Ui.dark ? Ui.accent() : Ui.sub(), false));
     LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, -2, 1f);
     cl.setMarginStart(Ui.dp(16));
     r.addView(col, cl);

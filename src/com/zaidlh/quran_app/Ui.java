@@ -18,8 +18,11 @@ final class Ui {
   static int card() { return dark ? 0xFF15251F : WHITE; }
   static int text() { return dark ? 0xFFEAF5F0 : DEEP; }
   static int sub() { return withAlpha(text(), dark ? 0.70f : 0.76f); }
-  static int border() { return dark ? 0xFF1F3A31 : 0xFFE3EFEA; }
-  static int primary() { return dark ? 0xFF1B7F62 : 0xFF0E6B55; }
+  static int border() { return dark ? withAlpha(0xFF3FBF8F, 0.25f) : 0xFFE3EFEA; }
+  static int primary() { return dark ? 0xFF135C48 : 0xFF0E6B55; }
+  static int playerBg() { return dark ? 0xFF0F4A3B : 0xFF0E6B55; }
+  static int soft() { return withAlpha(WHITE, dark ? 0.25f : 0.16f); }
+  static int btnSoft() { return dark ? withAlpha(0xFF3FBF8F, 0.30f) : withAlpha(WHITE, 0.16f); }
   static int accent() { return dark ? 0xFF3FBF8F : 0xFF0F8A62; }
   static int onAccent() { return dark ? 0xFF0D1A17 : WHITE; }
   static int mint() { return dark ? 0xFF1F3A31 : CHIP; }
@@ -28,9 +31,21 @@ final class Ui {
   /** Header / hero gradient: primary green, slightly lighter at the end. */
   static GradientDrawable headerBg(float radiusDp) {
     GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-        new int[] {primary(), dark ? 0xFF22906F : 0xFF14866A});
+        new int[] {primary(), dark ? 0xFF187058 : 0xFF14866A});
     g.setCornerRadius(dp(radiusDp));
     return g;
+  }
+
+  /** Header background: gradient, plus a thin light-green bottom line in dark mode. */
+  static android.graphics.drawable.Drawable headerBar() {
+    GradientDrawable g = headerBg(0);
+    if (!dark) return g;
+    GradientDrawable line = new GradientDrawable();
+    line.setColor(withAlpha(0xFF3FBF8F, 0.20f));
+    android.graphics.drawable.LayerDrawable l = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {g, line});
+    l.setLayerGravity(1, Gravity.BOTTOM);
+    l.setLayerHeight(1, dp(1));
+    return l;
   }
 
   static int withAlpha(int c, float a) { return (c & 0x00FFFFFF) | ((int) (a * 255) << 24); }

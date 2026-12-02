@@ -68,8 +68,8 @@ public final class PlaybackService extends Service {
     session.setCallback(new MediaSession.Callback() {
       @Override public void onPlay() { SurahScreen s = SurahScreen.live; if (s != null && !s.playing) s.toggle(); }
       @Override public void onPause() { SurahScreen s = SurahScreen.live; if (s != null && s.playing) s.toggle(); }
-      @Override public void onSkipToNext() { SurahScreen s = SurahScreen.live; if (s != null) s.step(1); }
-      @Override public void onSkipToPrevious() { SurahScreen s = SurahScreen.live; if (s != null) s.step(-1); }
+      @Override public void onSkipToNext() { SurahScreen s = SurahScreen.live; skipSurah(1); }
+      @Override public void onSkipToPrevious() { SurahScreen s = SurahScreen.live; skipSurah(-1); }
       @Override public void onSeekTo(long pos) { SurahScreen s = SurahScreen.live; if (s != null && s.mp != null && s.mpReady) { try { s.mp.seekTo((int) pos); } catch (Exception ignored) { } refresh(); } }
       @Override public void onStop() { SurahScreen s = SurahScreen.live; if (s != null && s.playing) s.toggle(); }
     });
@@ -83,11 +83,20 @@ public final class PlaybackService extends Service {
     SurahScreen s = SurahScreen.live;
     if (act != null && s != null) {
       if (act.equals("PP")) s.toggle();
-      else if (act.equals("NEXT")) s.step(1);
-      else if (act.equals("PREV")) s.step(-1);
+      else if (act.equals("NEXT")) { skipSurah(1); return START_NOT_STICKY; }
+      else if (act.equals("PREV")) { skipSurah(-1); return START_NOT_STICKY; }
     }
     refresh();
     return START_NOT_STICKY;
+  }
+
+  /** Next/previous buttons jump a whole surah and start it from ayah 1; wraps 114 -> 1 and 1 -> 114. */
+  void skipSurah(final int d) {
+    final SurahScreen s = SurahScreen.live;
+    if (s == null) return;
+    final int nx = d > 0 ? (s.n >= 114 ? 1 : s.n + 1) : (s.n <= 1 ? 114 : s.n - 1);
+    NLog.add(this, "playback skip surah " + s.n + " -> " + nx);
+    s.a.ui.post(() -> s.a.openSurah(nx, 1, true));
   }
 
   PendingIntent act(String a, int code) {
@@ -149,9 +158,9 @@ public final class PlaybackService extends Service {
         .setShowWhen(false)
         .setOngoing(playing)
         .setContentIntent(open)
-        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_prev), "السابقة", act("PREV", 1)).build())
+        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_prev), "السورة السابقة", act("PREV", 1)).build())
         .addAction(new Notification.Action.Builder(Icon.createWithResource(this, playing ? R.drawable.ic_n_pause : R.drawable.ic_n_play), playing ? "إيقاف مؤقت" : "تشغيل", act("PP", 2)).build())
-        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_next), "التالية", act("NEXT", 3)).build())
+        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_next), "السورة التالية", act("NEXT", 3)).build())
         .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_book), "المصحف", PendingIntent.getActivity(this, 6, mi, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)).build())
         .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2));
     if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_LOW);
@@ -191,9 +200,9 @@ public final class PlaybackService extends Service {
     f.setSmallIcon(R.drawable.ic_notif).setContentTitle(title).setContentText(text).setColor(0xFF114232)
         .setOnlyAlertOnce(true).setShowWhen(false).setContentIntent(open).setOngoing(curPlaying)
         .setVisibility(Notification.VISIBILITY_PUBLIC).setCategory(Notification.CATEGORY_SERVICE)
-        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_prev), "السابقة", act("PREV", 1)).build())
+        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_prev), "السورة السابقة", act("PREV", 1)).build())
         .addAction(new Notification.Action.Builder(Icon.createWithResource(this, curPlaying ? R.drawable.ic_n_pause : R.drawable.ic_n_play), curPlaying ? "إيقاف مؤقت" : "تشغيل", act("PP", 2)).build())
-        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_next), "التالية", act("NEXT", 3)).build());
+        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_next), "السورة التالية", act("NEXT", 3)).build());
     if (curProg > 0) f.setProgress(1000, curProg, false);
     if (Build.VERSION.SDK_INT < 26) f.setPriority(Notification.PRIORITY_LOW);
     return f.build();

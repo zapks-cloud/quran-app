@@ -137,6 +137,7 @@ public final class PlaybackService extends Service {
     int total = s.ayahs == null ? 0 : s.ayahs.length;
     float within = dur > 0 ? Math.min(1f, (float) pos / dur) : 0f;
     int prog = total > 0 ? (int) (1000f * (s.cur + within) / total) : 0;
+    if (s.full && dur > 0) prog = (int) (1000f * pos / dur);
     try {
     String mkey = title + "|" + sub + "|" + reciter + "|" + dur;
     if (!mkey.equals(lastMeta)) { lastMeta = mkey;

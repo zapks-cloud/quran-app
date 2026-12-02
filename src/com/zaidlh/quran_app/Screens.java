@@ -131,6 +131,12 @@ final class Screens {
     LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(-1, -2);
     kl.topMargin = Ui.dp(8);
     rec.addView(toggleRow(a, "إبقاء الشاشة مضيئة", "أثناء القراءة والتلاوة", a.store.keepScreen(), c -> a.store.setKeepScreen(c), "إبقاء الشاشة مضيئة"), kl);
+    LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, -2);
+    fl.topMargin = Ui.dp(8);
+    rec.addView(toggleRow(a, "تلاوة السورة كاملة", "ملف واحد لكل سورة، ويعود لآية بآية إن تعذّر", a.store.fullAudio(), c -> a.store.setFullAudio(c), "تلاوة السورة كاملة"), fl);
+    TextView src = Ui.ui(a, "التلاوات الكاملة من mp3quran.net وتلاوات الآية بآية من Al Quran Cloud (cdn.islamic.network). حقوق التلاوات لأصحابها، وتُبثّ ولا تُحفظ في التطبيق.", 12, Ui.sub(), false);
+    src.setPadding(0, Ui.dp(8), 0, 0);
+    rec.addView(src);
     col.addView(rec);
 
     // 3. font size

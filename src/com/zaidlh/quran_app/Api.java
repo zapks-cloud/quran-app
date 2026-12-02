@@ -16,6 +16,33 @@ final class Api {
 
   private final Map<Integer, String[]> text = new HashMap<>();
   private final Map<String, String[]> audio = new HashMap<>();
+
+  // ---- v2.6.0: full-surah recitations (one file per surah) from mp3quran.net, same order as RECITER_IDS ----
+  static final String[] FULL_FOLDER = {"mishary-alafasy/r1", "mahmoud-husary/r1", "muhammad-minshawi/r1", "abdulbasit-abdulsamad/r3", "abdulrahman-sudais/r1"};
+  static final int[] FULL_READ = {123, 118, 112, 53, 54};
+  static String fullUrl(int ri, int n) { return "https://cdn.mp3quran.net/audio/" + FULL_FOLDER[ri] + "/" + String.format(java.util.Locale.US, "%03d", n) + ".mp3"; }
+  private final Map<String, int[][]> timings = new HashMap<>();
+
+  /** Ayah start/end in ms inside the full-surah file: {starts[], ends[]}, index 0 = ayah 1. Throws unless every ayah has a valid, increasing time. */
+  synchronized int[][] timing(int n, int ri, int count) throws Exception {
+    String key = n + "/" + ri;
+    int[][] c = timings.get(key);
+    if (c != null) return c;
+    JSONArray a = new JSONArray(httpGet("https://www.mp3quran.net/api/v3/ayat_timing?surah=" + n + "&read=" + FULL_READ[ri]));
+    int[] st = new int[count], en = new int[count];
+    java.util.Arrays.fill(st, -1);
+    for (int i = 0; i < a.length(); i++) {
+      JSONObject o = a.getJSONObject(i);
+      int k = o.getInt("ayah");
+      if (k >= 1 && k <= count) { st[k - 1] = o.getInt("start_time"); en[k - 1] = o.getInt("end_time"); }
+    }
+    for (int i = 0; i < count; i++) {
+      if (st[i] < 0 || en[i] <= st[i] || (i > 0 && st[i] < st[i - 1])) throw new Exception("bad timing for ayah " + (i + 1));
+    }
+    c = new int[][] {st, en};
+    timings.put(key, c);
+    return c;
+  }
   private final Map<Integer, java.util.List<String[]>> juzCache = new HashMap<>();
   /** First surah and ayah of each juz, taken from api.alquran.cloud/v1/juz/{n}/quran-uthmani. */
   static final int[] JUZ_SURAH = {1,2,2,3,4,4,5,6,7,8,9,11,12,15,17,18,21,23,25,27,29,33,36,39,41,46,51,58,67,78};

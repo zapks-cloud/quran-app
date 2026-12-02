@@ -24,6 +24,10 @@ Built locally and uploaded to GitHub Releases. Android only. If you have an olde
 ## License
 MIT, copyright ZA ID LH.
 
+## Recitation audio
+
+Recitations are streamed, never bundled. By default the app plays one full-surah file per surah from mp3quran.net and highlights the ayah being recited using mp3quran.net timing data. It falls back to ayah-by-ayah files from Al Quran Cloud if a full file or its timings cannot be loaded. Sources, checks and terms: [docs/AUDIO_SOURCES.md](docs/AUDIO_SOURCES.md).
+
 ## Adhkar data
 
 The adhkar in `assets/adhkar.json` come from two MIT-licensed public datasets. Sources, licenses, selection and the verification result are in [docs/ADHKAR_SOURCES.md](docs/ADHKAR_SOURCES.md).

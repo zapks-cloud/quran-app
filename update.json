@@ -1,8 +1,8 @@
 {
-  "versionCode": 25,
-  "versionName": "2.5.9",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.5.9/quran-app-2.5.9.apk",
-  "sha256": "9a16e411ac071567a4ffed7ca182ea4d185c5c6c7a77e20426505d40a84c7725",
-  "notes": "إصلاح: إشعار الوسائط يعود إلى نمط الوسائط (كان خطأ في تحميل صورة الأيقونة يُسقطه إلى الإشعار العادي). الأخطاء تظهر الآن في سجل التشخيص.",
+  "versionCode": 26,
+  "versionName": "2.6.0",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.6.0/quran-app-2.6.0.apk",
+  "sha256": "69ebae4c4b471b8567623e408ce5e08f835cd453b868d40b2182f711cfb919ad",
+  "notes": "تلاوة السورة كاملة في ملف واحد من mp3quran.net مع تظليل الآية، وشريط التقدم والوقت للسورة كاملة، ويعود لآية بآية عند التعذّر. خيار في الإعدادات.",
   "force": false
 }

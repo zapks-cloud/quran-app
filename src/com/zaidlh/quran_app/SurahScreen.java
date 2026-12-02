@@ -41,6 +41,10 @@ final class SurahScreen {
   android.widget.ImageView playIcon, miniPlayIcon;
   int lastAnim = -1, playingIdx = -1, lastPlay = -1, bottomInset, maxExpandedH = 0, highlight = -1;
   float pendingSeek = -1f;
+  // v2.6.0 full-surah mode: one file per surah, ayah follows the playback position
+  boolean full, fullFailed;
+  int[] tSt, tEn;
+  final Runnable pollRun = new Runnable() { @Override public void run() { pollFull(); } };
   long userScrollAt = 0;
   // v2.2 player extras
   int repeatMode, repeatDone, sleepMin;
@@ -454,6 +458,7 @@ final class SurahScreen {
     if (ayahs == null) return;
     int k = Math.max(0, Math.min(ayahs.length - 1, (int) Math.ceil(f * ayahs.length) - 1));
     if (k == cur) return;
+    if (fullJump(k)) return;
     boolean was = playing;
     cur = k;
     save();
@@ -799,6 +804,7 @@ final class SurahScreen {
     applySpeed(mp);
     playing = true;
     updateBar();
+    if (full) { a.ui.removeCallbacks(pollRun); a.ui.postDelayed(pollRun, 80); }
   }
 
   void step(int d) {
@@ -806,6 +812,7 @@ final class SurahScreen {
     if (ayahs == null) return;
     int k = cur + d;
     if (k < 0 || k >= ayahs.length) return;
+    if (fullJump(k)) return;
     boolean was = playing;
     cur = k;
     save();
@@ -825,6 +832,24 @@ final class SurahScreen {
     if (ayahs == null) return;
     save();
     adapter.notifyDataSetChanged();
+    if (a.store.fullAudio() && !fullFailed) {
+      if (tSt != null) { playFull(); return; }
+      loadingAudio = true;
+      updateBar();
+      final int ri = Math.max(0, java.util.Arrays.asList(Api.RECITER_IDS).indexOf(a.store.reciter()));
+      final int cnt = ayahs.length;
+      a.io.execute(() -> {
+        try {
+          final int[][] t = api.timing(n, ri, cnt);
+          a.ui.post(() -> { loadingAudio = false; tSt = t[0]; tEn = t[1]; if (!destroyed) playFull(); });
+        } catch (Exception e) {
+          NLog.add(a, "full-surah timing failed (" + e + "): per-ayah mode");
+          a.ui.post(() -> { loadingAudio = false; fullFailed = true; if (!destroyed) play(); });
+        }
+      });
+      return;
+    }
+    full = false;
     if (urls == null) {
       loadingAudio = true;
       updateBar();
@@ -898,6 +923,7 @@ final class SurahScreen {
         } else if (whole && !singleOnly && n < 114) {
           final int nx = n + 1;
           Ui.toast(a, "الانتقال إلى سورة " + Surahs.NAMES[nx - 1]);
+          PlaybackService.keepUntil = System.currentTimeMillis() + 20000; // keep the media service alive while the next surah loads
           a.ui.post(() -> { if (!destroyed) a.openSurah(nx, 1, true); });
         } else {
           playing = false;
@@ -911,6 +937,113 @@ final class SurahScreen {
     } catch (Exception e) {
       ayahFailed();
     }
+  }
+
+  /** Full-surah file: start at the current ayah (from 0 when playing the whole surah from ayah 1, so the opening is heard). */
+  void playFull() {
+    if (tSt == null || cur >= tSt.length) { fullFailed = true; play(); return; }
+    releasePlayer();
+    full = true;
+    playingIdx = cur;
+    repeatDone = 0;
+    pendingSeek = -1f;
+    final int ri = Math.max(0, java.util.Arrays.asList(Api.RECITER_IDS).indexOf(a.store.reciter()));
+    final int start0 = (!singleOnly && cur == 0) ? 0 : tSt[cur];
+    mp = new MediaPlayer();
+    mpReady = false;
+    try {
+      mp.setAudioAttributes(new AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).setUsage(AudioAttributes.USAGE_MEDIA).build());
+      try { mp.setWakeMode(a, android.os.PowerManager.PARTIAL_WAKE_LOCK); } catch (Throwable ignored) { }
+      mp.setDataSource(Api.fullUrl(ri, n));
+      mp.setOnPreparedListener(m -> {
+        mpReady = true;
+        try { if (start0 > 0) m.seekTo(start0); } catch (Exception ignored) { }
+        m.start();
+        applySpeed(m);
+        updateBar();
+        syncMedia();
+        a.ui.removeCallbacks(pollRun);
+        a.ui.postDelayed(pollRun, 80);
+      });
+      mp.setOnCompletionListener(m -> {
+        if (destroyed) return;
+        if (whole && !singleOnly && n < 114) {
+          final int nx = n + 1;
+          Ui.toast(a, "الانتقال إلى سورة " + Surahs.NAMES[nx - 1]);
+          PlaybackService.keepUntil = System.currentTimeMillis() + 20000; // keep the media service alive while the next surah loads
+          a.ui.post(() -> { if (!destroyed) a.openSurah(nx, 1, true); });
+        } else {
+          playing = false;
+          updateBar();
+        }
+      });
+      mp.setOnErrorListener((m, w, e) -> {
+        NLog.add(a, "full-surah player error " + w + "/" + e + ": per-ayah mode");
+        mpReady = false;
+        fullFailed = true;
+        tSt = null;
+        releasePlayer();
+        a.ui.post(() -> { if (!destroyed && playing) { Ui.toast(a, "تعذّر تشغيل السورة كاملة، سيُشغَّل آية آية"); play(); } });
+        return true;
+      });
+      playing = true;
+      updateBar();
+      mp.prepareAsync();
+    } catch (Exception e) {
+      NLog.add(a, "full-surah setup failed " + e);
+      fullFailed = true;
+      releasePlayer();
+      play();
+    }
+  }
+
+  /** Follows the playback position: moves the highlighted ayah, honours repeat and single-ayah play. */
+  void pollFull() {
+    if (destroyed || !full || mp == null || !mpReady || !playing || tSt == null) return;
+    int pos;
+    try { pos = mp.getCurrentPosition(); } catch (Exception e) { return; }
+    int idx = 0;
+    for (int i = 0; i < tSt.length; i++) { if (tSt[i] <= pos + 60) idx = i; else break; }
+    boolean atEnd = cur < tEn.length && pos >= tEn[cur] - 40 && pos < tEn[cur] + 1500;
+    if (atEnd) {
+      boolean rep = repeatMode > 0 && (repeatMode == 3 || repeatDone < (repeatMode == 1 ? 1 : 3));
+      if (rep) {
+        repeatDone++;
+        try { mp.seekTo(tSt[cur]); } catch (Exception ignored) { }
+        a.ui.postDelayed(pollRun, 120);
+        return;
+      }
+      if (singleOnly) {
+        try { mp.pause(); } catch (Exception ignored) { }
+        playing = false;
+        updateBar();
+        return;
+      }
+    }
+    if (idx != cur && !(atEnd && idx < cur)) {
+      cur = idx;
+      repeatDone = 0;
+      playingIdx = cur;
+      save();
+      adapter.notifyDataSetChanged();
+      scrollToCur(true);
+      updateBar();
+    }
+    a.ui.postDelayed(pollRun, 80);
+  }
+
+  /** Jumps inside the already loaded full-surah file; false when there is nothing loaded to seek in. */
+  boolean fullJump(int k) {
+    if (!full || mp == null || !mpReady || tSt == null || k < 0 || k >= tSt.length) return false;
+    cur = k;
+    repeatDone = 0;
+    playingIdx = k;
+    save();
+    if (adapter != null) adapter.notifyDataSetChanged();
+    scrollToCur(false);
+    try { mp.seekTo(tSt[k]); } catch (Exception ignored) { }
+    updateBar();
+    return true;
   }
 
   void stop() {
@@ -1217,6 +1350,9 @@ final class SurahScreen {
       r.setOnClickListener(x -> {
         a.store.setReciter(Api.RECITER_IDS[which]);
         urls = null;
+        tSt = null;
+        tEn = null;
+        fullFailed = false;
         boolean was = playing;
         stop();
         closeSheet();
@@ -1234,6 +1370,7 @@ final class SurahScreen {
 
   void destroy() {
     destroyed = true;
+    a.ui.removeCallbacks(pollRun);
     releasePlayer();
     if (live == this) live = null;
     a.ui.postDelayed(PlaybackService::stopIfIdle, 800);

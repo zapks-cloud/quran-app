@@ -1,8 +1,8 @@
 {
-  "versionCode": 7,
-  "versionName": "1.3.3",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v1.3.3/quran-app-1.3.3.apk",
-  "sha256": "9e262c9b90efae4975864895e635658b198e3839727754e5706a9511b02c3c78",
-  "notes": "تحسين شاشة التحديث في الوضع الليلي، وأزرار وعدّاد شاشة الأذكار (أكبر ولا تُقص)، ومفتاح الوضع الليلي في الإعدادات، وإصلاح المساحة السفلية لتظهر الآية الأخيرة كاملة في صفحة السورة.",
+  "versionCode": 8,
+  "versionName": "2.0.0",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.0.0/quran-app-2.0.0.apk",
+  "sha256": "301bf07bd5dc76cd98ebc42aa3a82cd3792fa1dfdabfef97c58e2320774d9c06",
+  "notes": "إعادة تصميم كاملة: ألوان الزمرد والذهب (الوضع الداكن افتراضي)، ثلاث تبويبات، شاشة رئيسية بمتابعة القراءة والتصفية والأجزاء، مشغّل جديد، أذكار بورد يومي وعدّاد، مسبحة إلكترونية، وأدعية نبوية من حصن المسلم.",
   "force": false
 }

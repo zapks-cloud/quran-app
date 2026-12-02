@@ -21,7 +21,8 @@ final class SurahScreen {
   final Api api;
   final LinearLayout root;
   ListView list;
-  TextView status, wholeBtn, reciterTx, errorView, repeatBtn, speedBtn, sleepBtn, miniStatus;
+  TextView status, reciterTx, errorView, miniStatus;
+  FrameLayout repeatB, speedB, sleepB;
   LinearLayout reciterBtn;
   String[] ayahs;
   String[] urls;
@@ -252,55 +253,11 @@ final class SurahScreen {
     fold.setOnClickListener(v -> setCollapsed(true));
     top.addView(fold, new LinearLayout.LayoutParams(Ui.dp(44), Ui.dp(44)));
     fullBox.addView(top);
-    LinearLayout row = new LinearLayout(a);
-    row.setGravity(Gravity.CENTER);
-    prevB = Ui.roundButton(a, R.drawable.ic_prev, Ui.onBar(), soft, 48);
-    nextB = Ui.roundButton(a, R.drawable.ic_next, Ui.onBar(), soft, 48);
-    prevB.setContentDescription("السابقة");
-    nextB.setContentDescription("التالية");
-    playCircle = Ui.roundButton(a, R.drawable.ic_play, Ui.ON_PRIMARY, Ui.PRIMARY, 64);
-    playIcon = (android.widget.ImageView) playCircle.getChildAt(0);
-    prevB.setOnClickListener(v -> step(-1));
-    nextB.setOnClickListener(v -> step(1));
-    playCircle.setOnClickListener(v -> toggle());
-    LinearLayout.LayoutParams l48 = new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(48));
-    l48.setMargins(Ui.dp(18), 0, Ui.dp(18), 0);
-    row.addView(prevB, l48);
-    row.addView(playCircle, new LinearLayout.LayoutParams(Ui.dp(64), Ui.dp(64)));
-    row.addView(nextB, l48);
-    fullBox.addView(row);
-
-    // extras: repeat, speed, sleep timer
-    LinearLayout rowx = new LinearLayout(a);
-    rowx.setGravity(Gravity.CENTER);
-    repeatBtn = extraChip();
-    speedBtn = extraChip();
-    sleepBtn = extraChip();
-    repeatBtn.setOnClickListener(v -> { repeatMode = (repeatMode + 1) % 4; repeatDone = 0; updateBar(); });
-    speedBtn.setOnClickListener(v -> {
-      speed = speed < 0.9f ? 1f : speed < 1.1f ? 1.25f : 0.8f;
-      if (mp != null && mpReady && playing) applySpeed(mp);
-      updateBar();
-    });
-    sleepBtn.setOnClickListener(v -> cycleSleep());
-    LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(0, Ui.dp(40), 1f);
-    xl.setMargins(Ui.dp(4), Ui.dp(10), Ui.dp(4), 0);
-    rowx.addView(repeatBtn, xl);
-    rowx.addView(speedBtn, xl);
-    rowx.addView(sleepBtn, xl);
-    fullBox.addView(rowx);
-
-    LinearLayout row2 = new LinearLayout(a);
-    row2.setGravity(Gravity.CENTER);
-    wholeBtn = Ui.button(a, "تشغيل السورة كاملة", bsoft, Ui.onBar());
-    wholeBtn.setTextSize(14);
-    wholeBtn.setMaxLines(1);
-    wholeBtn.setPadding(Ui.dp(8), 0, Ui.dp(8), 0);
-    wholeBtn.setOnClickListener(v -> { whole = !whole; updateBar(); });
+    // 1) reciter selector, full width, at the top of the controls
     reciterBtn = new LinearLayout(a);
     reciterBtn.setGravity(Gravity.CENTER);
     reciterBtn.setBackground(Ui.rect(bsoft, 24, 0, 0));
-    reciterBtn.setPadding(Ui.dp(8), 0, Ui.dp(8), 0);
+    reciterBtn.setPadding(Ui.dp(12), 0, Ui.dp(12), 0);
     reciterBtn.setClickable(true);
     reciterTx = Ui.ui(a, "", 14, Ui.onBar(), true);
     reciterTx.setMaxLines(1);
@@ -313,23 +270,80 @@ final class SurahScreen {
     reciterBtn.setContentDescription("اختيار القارئ");
     reciterBtn.setOnClickListener(v -> pickReciter());
     Ui.press(reciterBtn);
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(48), 1f);
-    lp.setMargins(Ui.dp(4), Ui.dp(10), Ui.dp(4), 0);
-    row2.addView(wholeBtn, lp);
-    row2.addView(reciterBtn, lp);
-    fullBox.addView(row2);
+    LinearLayout.LayoutParams rl0 = new LinearLayout.LayoutParams(-1, Ui.dp(44));
+    rl0.topMargin = Ui.dp(10);
+    fullBox.addView(reciterBtn, rl0);
+
+    // 2) icon-only extras: repeat, speed, sleep timer
+    LinearLayout rowx = new LinearLayout(a);
+    rowx.setGravity(Gravity.CENTER);
+    repeatB = extraIcon(R.drawable.ic_repeat, "التكرار");
+    speedB = extraIcon(R.drawable.ic_speed, "السرعة");
+    sleepB = extraIcon(R.drawable.ic_moon, "مؤقت النوم");
+    repeatB.setOnClickListener(v -> {
+      repeatMode = (repeatMode + 1) % 4;
+      repeatDone = 0;
+      String[] rtx = {"التكرار: إيقاف", "التكرار: مرة", "التكرار: ٣ مرات", "التكرار: مستمر"};
+      Ui.toast(a, rtx[repeatMode]);
+      updateBar();
+    });
+    speedB.setOnClickListener(v -> {
+      speed = speed < 0.9f ? 1f : speed < 1.1f ? 1.25f : 0.8f;
+      if (mp != null && mpReady && playing) applySpeed(mp);
+      Ui.toast(a, "السرعة: " + (speed < 0.9f ? "٠٫٨" : speed < 1.1f ? "١" : "١٫٢٥"));
+      updateBar();
+    });
+    sleepB.setOnClickListener(v -> {
+      cycleSleep();
+      Ui.toast(a, sleepMin == 0 ? "مؤقت النوم: إيقاف" : "مؤقت النوم: " + Arabic.toAr(sleepMin) + " دقيقة");
+    });
+    LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(48));
+    xl.setMargins(Ui.dp(14), 0, Ui.dp(14), 0);
+    rowx.addView(repeatB, xl);
+    rowx.addView(speedB, xl);
+    rowx.addView(sleepB, xl);
+    LinearLayout.LayoutParams rxl = new LinearLayout.LayoutParams(-1, Ui.dp(48));
+    rxl.topMargin = Ui.dp(12);
+    fullBox.addView(rowx, rxl);
+
+    // 3) previous / play the whole surah / next
+    LinearLayout row = new LinearLayout(a);
+    row.setGravity(Gravity.CENTER);
+    prevB = Ui.roundButton(a, R.drawable.ic_prev, Ui.onBar(), soft, 48);
+    nextB = Ui.roundButton(a, R.drawable.ic_next, Ui.onBar(), soft, 48);
+    prevB.setContentDescription("السابقة");
+    nextB.setContentDescription("التالية");
+    playCircle = Ui.roundButton(a, R.drawable.ic_play, Ui.ON_PRIMARY, Ui.PRIMARY, 64);
+    playCircle.setContentDescription("تشغيل السورة كاملة");
+    playIcon = (android.widget.ImageView) playCircle.getChildAt(0);
+    prevB.setOnClickListener(v -> step(-1));
+    nextB.setOnClickListener(v -> step(1));
+    playCircle.setOnClickListener(v -> toggle());
+    LinearLayout.LayoutParams l48 = new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(48));
+    l48.setMargins(Ui.dp(18), 0, Ui.dp(18), 0);
+    row.addView(prevB, l48);
+    row.addView(playCircle, new LinearLayout.LayoutParams(Ui.dp(64), Ui.dp(64)));
+    row.addView(nextB, l48);
+    LinearLayout.LayoutParams rwl = new LinearLayout.LayoutParams(-1, Ui.dp(64));
+    rwl.topMargin = Ui.dp(12);
+    fullBox.addView(row, rwl);
+
     player.addView(fullBox);
     setCollapsed(a.store.playerCollapsed());
   }
 
-  TextView extraChip() {
-    TextView t = Ui.ui(a, "", 13, Ui.onBar(), true);
-    t.setGravity(Gravity.CENTER);
-    t.setMaxLines(1);
-    t.setBackground(Ui.rect(Ui.withAlpha(Ui.PRIMARY, 0.18f), 20, 0, 0));
-    t.setClickable(true);
-    Ui.press(t);
-    return t;
+  FrameLayout extraIcon(int res, String desc) {
+    FrameLayout f = new FrameLayout(a);
+    f.addView(Ui.icon(a, res, 24, Ui.onBar()), new FrameLayout.LayoutParams(Ui.dp(24), Ui.dp(24), Gravity.CENTER));
+    f.setContentDescription(desc);
+    f.setClickable(true);
+    Ui.press(f);
+    return f;
+  }
+
+  void paintExtra(FrameLayout f, boolean on) {
+    f.setBackground(Ui.oval(on ? Ui.PRIMARY : Ui.withAlpha(Ui.PRIMARY, 0.18f), 0, 0));
+    ((android.widget.ImageView) f.getChildAt(0)).setColorFilter(on ? Ui.ON_PRIMARY : Ui.onBar());
   }
 
   final int BAR_H = Ui.dp(24);
@@ -477,15 +491,11 @@ final class SurahScreen {
     int ic = playing ? R.drawable.ic_pause : R.drawable.ic_play;
     playIcon.setImageResource(ic);
     miniPlayIcon.setImageResource(ic);
-    wholeBtn.setBackground(Ui.rect(whole ? Ui.PRIMARY : Ui.withAlpha(Ui.PRIMARY, 0.18f), 24, 0, 0));
-    wholeBtn.setTextColor(whole ? Ui.ON_PRIMARY : Ui.onBar());
-    wholeBtn.setText(whole ? "إيقاف التشغيل المتتابع" : "تشغيل السورة كاملة");
     int idx = Math.max(0, java.util.Arrays.asList(Api.RECITER_IDS).indexOf(a.store.reciter()));
     reciterTx.setText(Api.RECITER_NAMES[idx]);
-    String[] rl = {"التكرار: إيقاف", "التكرار: مرة", "التكرار: ٣ مرات", "التكرار: مستمر"};
-    repeatBtn.setText(rl[repeatMode]);
-    speedBtn.setText("السرعة: " + (speed < 0.9f ? "٠٫٨" : speed < 1.1f ? "١" : "١٫٢٥"));
-    sleepBtn.setText(sleepMin == 0 ? "مؤقت النوم" : "النوم: " + Arabic.toAr(sleepMin) + " د");
+    paintExtra(repeatB, repeatMode != 0);
+    paintExtra(speedB, Math.abs(speed - 1f) > 0.01f);
+    paintExtra(sleepB, sleepMin != 0);
     boolean busy = busyAudio();
     statusSpin.setVisibility(busy ? View.VISIBLE : View.GONE);
     boolean pOff = busy || ayahs == null || cur <= 0, nOff = busy || ayahs == null || cur >= ayahs.length - 1;
@@ -501,6 +511,22 @@ final class SurahScreen {
       lastPlay = pi;
       if (sheet != null && sheetKind == 0 && pi >= 0) openSheet(pi);
     }
+    syncMedia();
+  }
+
+  static SurahScreen live;
+  Runnable syncRun;
+
+  /** The media notification shows while audio is playing or paused mid-surah. */
+  boolean wantNotification() { return !destroyed && (playing || (mp != null && mpReady) || loadingAudio); }
+
+  void syncMedia() {
+    if (destroyed) return;
+    if (playing || loadingAudio) live = this;
+    if (live != this) return;
+    if (syncRun == null) syncRun = () -> { if (!destroyed) PlaybackService.sync(a); };
+    a.ui.removeCallbacks(syncRun);
+    a.ui.postDelayed(syncRun, 250);
   }
 
   // ---------- loading ----------
@@ -744,7 +770,22 @@ final class SurahScreen {
   // ---------- playback ----------
   void toggle() {
     if (ayahs == null) return;
-    if (playing) { pause(); } else if (mp != null && !loadingAudio && mpReady) { resume(); } else { singleOnly = false; play(); }
+    if (playing) { pause(); return; }
+    whole = true;
+    singleOnly = false;
+    if (mp != null && !loadingAudio && mpReady) resume();
+    else {
+      askMediaNotifications();
+      play();
+    }
+  }
+
+  void askMediaNotifications() {
+    if (android.os.Build.VERSION.SDK_INT >= 33 && !a.store.flag("media_perm")
+        && a.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+      a.store.setFlag("media_perm");
+      a.requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 78);
+    }
   }
 
   void pause() {
@@ -1193,6 +1234,8 @@ final class SurahScreen {
   void destroy() {
     destroyed = true;
     releasePlayer();
+    if (live == this) live = null;
+    a.ui.postDelayed(PlaybackService::stopIfIdle, 800);
     if (sleepRun != null) a.ui.removeCallbacks(sleepRun);
     a.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     try {

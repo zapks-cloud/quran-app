@@ -292,7 +292,8 @@ public class MainActivity extends Activity {
     root.addView(navRow);
     set(root);
     bars(Ui.card());
-    if (tab == 0) buildHome(); else buildPlaceholder(tab == 1 ? "الأذكار" : "الإعدادات");
+    if (tab != 1) Screens.openCat = -1;
+    if (tab == 0) buildHome(); else if (tab == 1) Screens.adhkar(this); else Screens.settings(this);
   }
 
   LinearLayout buildNav(int selected, boolean fromSurah) {
@@ -531,6 +532,7 @@ public class MainActivity extends Activity {
 
   @Override public void onBackPressed() {
     if (surah != null) closeSurah();
+    else if (tab == 1 && Screens.openCat >= 0) { Screens.openCat = -1; crossfade(this::showShell); }
     else if (searching) { hideKeyboard(); searching = false; query = ""; showShell(); }
     else super.onBackPressed();
   }

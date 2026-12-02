@@ -22,7 +22,7 @@ final class Ui {
   static int primary() { return dark ? 0xFF135C48 : 0xFF0E6B55; }
   static int playerBg() { return dark ? 0xFF0F4A3B : 0xFF0E6B55; }
   static int soft() { return withAlpha(WHITE, dark ? 0.25f : 0.16f); }
-  static int btnSoft() { return dark ? withAlpha(0xFF3FBF8F, 0.30f) : withAlpha(WHITE, 0.16f); }
+  static int btnSoft() { return dark ? withAlpha(0xFF3FBF8F, 0.20f) : withAlpha(WHITE, 0.16f); }
   static int accent() { return dark ? 0xFF3FBF8F : 0xFF0F8A62; }
   static int onAccent() { return dark ? 0xFF0D1A17 : WHITE; }
   static int mint() { return dark ? 0xFF1F3A31 : CHIP; }
@@ -116,5 +116,38 @@ final class Ui {
 
   static void elevate(View v, float dp) {
     v.setElevation(dp(dp));
+  }
+
+  static Typeface body = Typeface.DEFAULT;
+  static final float[] FONT_SP = {22f, 26f, 30f};
+
+  /** Title colour on cards: primary green in light mode, light green in dark mode. */
+  static int title() { return dark ? accent() : 0xFF0E6B55; }
+
+  /** Body text in the plain system font (UI labels). */
+  static TextView bodyTv(Context c, String s, float sp, int color, boolean bold) {
+    TextView t = new TextView(c);
+    t.setText(s);
+    t.setTextSize(sp);
+    t.setTextColor(color);
+    t.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+    t.setTextDirection(View.TEXT_DIRECTION_RTL);
+    t.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+    return t;
+  }
+
+  /** Text with a fixed line height in px, the same for every line of every text. */
+  static android.text.SpannableString fixedLine(String text, final int lhPx) {
+    android.text.SpannableString sp = new android.text.SpannableString(text);
+    sp.setSpan(new android.text.style.LineHeightSpan() {
+      public void chooseHeight(CharSequence t, int st, int en, int sv, int lv, android.graphics.Paint.FontMetricsInt fm) {
+        int extra = lhPx - (fm.descent - fm.ascent);
+        fm.ascent -= extra / 2;
+        fm.descent += extra - extra / 2;
+        fm.top = fm.ascent;
+        fm.bottom = fm.descent;
+      }
+    }, 0, sp.length(), android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE);
+    return sp;
   }
 }

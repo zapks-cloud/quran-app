@@ -10,6 +10,8 @@ final class Store {
   void setDark(boolean v) { p.edit().putBoolean("dark", v).apply(); }
   String reciter() { return p.getString("reciter", "ar.alafasy"); }
   void setReciter(String r) { p.edit().putString("reciter", r).apply(); }
+  int fontLevel() { return Math.max(0, Math.min(2, p.getInt("font", 1))); }
+  void setFontLevel(int v) { p.edit().putInt("font", v).apply(); }
   /** {surah, ayah} or null */
   int[] lastRead() {
     int s = p.getInt("lr_surah", 0), a = p.getInt("lr_ayah", 0);

@@ -43,7 +43,9 @@ final class SurahScreen {
     build();
     root.setOnApplyWindowInsetsListener((v, ins) -> {
       int bi = ins.getSystemWindowInsetBottom();
+      bottomInset = bi;
       player.setPadding(Ui.dp(16), Ui.dp(10), Ui.dp(16), Ui.dp(10) + Ui.dp(8) + bi);
+      updateListPad();
       return ins;
     });
     root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
@@ -125,8 +127,7 @@ final class SurahScreen {
     FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
     body.addView(player, plp);
     player.addOnLayoutChangeListener((v, l, tp, rr, bb, ol, ot, or2, ob) -> {
-      int h = bb - tp;
-      if (list.getPaddingBottom() != h + Ui.dp(8)) list.setPadding(0, 0, 0, h + Ui.dp(8));
+      updateListPad();
     });
 
     int soft = Ui.soft();
@@ -297,6 +298,20 @@ final class SurahScreen {
     if (was) { pendingSeek = in; play(); } else updateBar();
   }
 
+  int bottomInset;
+
+  /** List bottom padding = height of the fully expanded player, even while it is collapsed. */
+  void updateListPad() {
+    int w = body.getWidth() > 0 ? body.getWidth() : a.getResources().getDisplayMetrics().widthPixels;
+    fullBox.measure(View.MeasureSpec.makeMeasureSpec(w - Ui.dp(32), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+    int expanded = fullBox.getMeasuredHeight() + Ui.dp(10) + Ui.dp(18) + bottomInset;
+    int h = Math.max(expanded, player.getHeight());
+    int pad = h + Ui.dp(8);
+    if (list.getPaddingBottom() != pad) list.setPadding(0, 0, 0, pad);
+  }
+
+  int playingIdx = -1;
+
   Bar bar;
   android.widget.FrameLayout playCircle, miniPlayCircle;
   android.widget.ImageView playIcon, miniPlayIcon;
@@ -373,7 +388,7 @@ final class SurahScreen {
 
   View card(int k) {
     final boolean sel = k == cur;
-    final boolean nowPlaying = playing && sel;
+    final boolean nowPlaying = playing && k == playingIdx;
     LinearLayout c = new LinearLayout(a);
     c.setOrientation(LinearLayout.VERTICAL);
     int fill = sel ? Ui.mint() : Ui.card();
@@ -391,9 +406,9 @@ final class SurahScreen {
     top.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
     LinearLayout pb = new LinearLayout(a);
     pb.setGravity(Gravity.CENTER);
-    pb.setBackground(Ui.rect(nowPlaying ? Ui.primary() : Ui.mint(), 23, 0, 0));
+    pb.setBackground(Ui.rect(nowPlaying && Ui.dark ? Ui.primary() : Ui.mint(), 23, 0, 0));
     pb.setPadding(Ui.dp(18), 0, Ui.dp(20), 0);
-    int pfg = nowPlaying ? Ui.WHITE : Ui.text();
+    int pfg = nowPlaying && Ui.dark ? Ui.WHITE : Ui.text();
     pb.addView(Ui.icon(a, nowPlaying ? R.drawable.ic_pause : R.drawable.ic_play, 26, pfg));
     TextView pt = Ui.tv(a, nowPlaying ? "إيقاف" : "تشغيل", 17, pfg, true);
     pt.setGravity(Gravity.CENTER);
@@ -402,7 +417,7 @@ final class SurahScreen {
     pb.setClickable(true);
     final int kk = k;
     pb.setOnClickListener(x -> {
-      if (playing && cur == kk) { pause(); return; }
+      if (playing && playingIdx == kk) { pause(); return; }
       cur = kk;
       singleOnly = true;
       save();
@@ -410,13 +425,14 @@ final class SurahScreen {
       play();
     });
     Ui.press(pb);
-    top.addView(pb, new LinearLayout.LayoutParams(-2, Ui.dp(46)));
+    top.addView(pb, new LinearLayout.LayoutParams(Ui.dp(120), Ui.dp(46)));
     c.addView(top);
-    TextView v = Ui.tv(a, ayahs[k], 26, Ui.text(), false);
+    TextView v = Ui.tv(a, ayahs[k], Ui.FONT_SP[a.store.fontLevel()], Ui.text(), false);
     v.setGravity(Gravity.START);
     v.setIncludeFontPadding(false);
     v.setLineSpacing(0f, 1f);
-    final int lh = Math.round(26f * 1.9f * a.getResources().getDisplayMetrics().scaledDensity);
+    final float fsp = Ui.FONT_SP[a.store.fontLevel()];
+    final int lh = Math.round(fsp * 1.9f * a.getResources().getDisplayMetrics().scaledDensity);
     android.text.SpannableString sp = new android.text.SpannableString(ayahs[k]);
     sp.setSpan(new android.text.style.LineHeightSpan() {
       public void chooseHeight(CharSequence t, int st, int en, int sv, int lv, android.graphics.Paint.FontMetricsInt fm) {
@@ -583,6 +599,7 @@ final class SurahScreen {
       return;
     }
     releasePlayer();
+    playingIdx = cur;
     mp = new MediaPlayer();
     mpReady = false;
     try {

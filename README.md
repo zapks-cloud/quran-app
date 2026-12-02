@@ -23,3 +23,7 @@ Built locally and uploaded to GitHub Releases. Android only. If you have an olde
 
 ## License
 MIT, copyright ZA ID LH.
+
+## Adhkar data
+
+The adhkar in `assets/adhkar.json` come from two MIT-licensed public datasets. Sources, licenses, selection and the verification result are in [docs/ADHKAR_SOURCES.md](docs/ADHKAR_SOURCES.md).

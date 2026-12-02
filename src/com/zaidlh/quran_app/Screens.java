@@ -150,6 +150,43 @@ final class Screens {
     fs.addView(labels);
     col.addView(fs);
 
+    LinearLayout tv = card(a, "عرض التفسير");
+    LinearLayout trow = new LinearLayout(a);
+    trow.setGravity(Gravity.CENTER_VERTICAL);
+    trow.setMinimumHeight(Ui.dp(56));
+    LinearLayout tc = new LinearLayout(a);
+    tc.setOrientation(LinearLayout.VERTICAL);
+    tc.addView(Ui.ui(a, "إظهار التفسير تحت كل آية", 16, Ui.text(), true));
+    tc.addView(Ui.ui(a, "يبقى زر التفسير في البطاقة في الحالتين", 12, Ui.sub(), false));
+    trow.addView(tc, new LinearLayout.LayoutParams(0, -2, 1f));
+    Switch ts = sw(a, a.store.showTafsir());
+    ts.setContentDescription("عرض التفسير");
+    ts.setOnCheckedChangeListener((b, c) -> a.store.setShowTafsir(c));
+    trow.addView(ts);
+    tv.addView(trow);
+    col.addView(tv);
+
+    LinearLayout td = card(a, "التفسير الافتراضي");
+    String curT = a.store.tafsirEd();
+    for (int i = 0; i < Api.TAFSIR_IDS.length; i++) {
+      final int which = i;
+      boolean sel = Api.TAFSIR_IDS[i].equals(curT);
+      LinearLayout r = new LinearLayout(a);
+      r.setGravity(Gravity.CENTER_VERTICAL);
+      r.setPadding(Ui.dp(14), 0, Ui.dp(12), 0);
+      r.setBackground(Ui.rect(sel ? Ui.activeBg() : Color.TRANSPARENT, 12, sel ? Ui.GOLD_LINE : 0, sel ? 1 : 0));
+      TextView nm = Ui.tv(a, Api.TAFSIR_NAMES[i], 18, Ui.text(), sel);
+      r.addView(nm, new LinearLayout.LayoutParams(0, -2, 1f));
+      if (sel) r.addView(Ui.icon(a, R.drawable.ic_check, 24, Ui.goldText()));
+      r.setClickable(true);
+      r.setOnClickListener(v -> { a.store.setTafsirEd(Api.TAFSIR_IDS[which]); a.showShell(false); });
+      Ui.press(r);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.dp(52));
+      lp.topMargin = Ui.dp(4);
+      td.addView(r, lp);
+    }
+    col.addView(td);
+
     LinearLayout vb = card(a, "المسبحة");
     LinearLayout vr = new LinearLayout(a);
     vr.setGravity(Gravity.CENTER_VERTICAL);

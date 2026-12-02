@@ -21,6 +21,47 @@ final class Api {
   static final int[] JUZ_SURAH = {1,2,2,3,4,4,5,6,7,8,9,11,12,15,17,18,21,23,25,27,29,33,36,39,41,46,51,58,67,78};
   static final int[] JUZ_AYAH = {1,142,253,93,24,148,82,111,88,41,93,6,53,1,1,75,1,1,21,56,46,31,28,32,47,1,31,1,1,1};
 
+  static final String[] TAFSIR_IDS = {"ar.muyassar", "ar.jalalayn"};
+  static final String[] TAFSIR_NAMES = {"التفسير الميسر", "تفسير الجلالين"};
+  /** Set by the app: folder for saved tafsir (works offline for surahs fetched before). */
+  static java.io.File tafsirDir;
+  private final Map<String, String[]> tafsirCache = new HashMap<>();
+
+  static String tafsirName(String ed) {
+    for (int i = 0; i < TAFSIR_IDS.length; i++) if (TAFSIR_IDS[i].equals(ed)) return TAFSIR_NAMES[i];
+    return ed;
+  }
+
+  /** Whole-surah tafsir, index 0 = ayah 1. Session cache, then disk, then one network fetch per surah. */
+  synchronized String[] tafsir(int n, String ed) throws Exception {
+    String key = ed + "_" + n;
+    String[] c = tafsirCache.get(key);
+    if (c != null) return c;
+    java.io.File f = tafsirDir == null ? null : new java.io.File(tafsirDir, key + ".json");
+    if (f != null && f.isFile()) {
+      try {
+        JSONArray a = new JSONArray(new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8"));
+        String[] out = new String[a.length()];
+        for (int i = 0; i < out.length; i++) out[i] = a.optString(i, "");
+        if (out.length == Surahs.AYAHS[n - 1]) { tafsirCache.put(key, out); return out; }
+      } catch (Exception ignored) { }
+    }
+    JSONArray a = ayahList("/surah/" + n + "/" + ed);
+    String[] out = new String[a.length()];
+    JSONArray save = new JSONArray();
+    for (int i = 0; i < out.length; i++) { out[i] = a.getJSONObject(i).optString("text", ""); save.put(out[i]); }
+    if (f != null && out.length == Surahs.AYAHS[n - 1]) {
+      try {
+        tafsirDir.mkdirs();
+        java.io.File tmp = new java.io.File(tafsirDir, key + ".tmp");
+        java.nio.file.Files.write(tmp.toPath(), save.toString().getBytes("UTF-8"));
+        tmp.renameTo(f);
+      } catch (Exception ignored) { }
+    }
+    tafsirCache.put(key, out);
+    return out;
+  }
+
   static String httpGet(String url) throws Exception {
     Exception last = null;
     for (int attempt = 0; attempt < 3; attempt++) {

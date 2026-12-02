@@ -1,8 +1,8 @@
 {
-  "versionCode": 8,
-  "versionName": "2.0.0",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.0.0/quran-app-2.0.0.apk",
-  "sha256": "301bf07bd5dc76cd98ebc42aa3a82cd3792fa1dfdabfef97c58e2320774d9c06",
-  "notes": "إعادة تصميم كاملة: ألوان الزمرد والذهب (الوضع الداكن افتراضي)، ثلاث تبويبات، شاشة رئيسية بمتابعة القراءة والتصفية والأجزاء، مشغّل جديد، أذكار بورد يومي وعدّاد، مسبحة إلكترونية، وأدعية نبوية من حصن المسلم.",
+  "versionCode": 9,
+  "versionName": "2.1.0",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.1.0/quran-app-2.1.0.apk",
+  "sha256": "3b601b0608cf6375fd06fe0036da8a38a2f75c3eac92f4e20b8407a0b39a8ea6",
+  "notes": "إضافة التفسير لكل آية (التفسير الميسر وتفسير الجلالين) في ورقة سفلية، مع حفظه على الجهاز للقراءة دون إنترنت.\nخيار عرض التفسير تحت الآية واختيار التفسير الافتراضي من الإعدادات.\nصفحة تحديث بتصميم جديد.",
   "force": false
 }

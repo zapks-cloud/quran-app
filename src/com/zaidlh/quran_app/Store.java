@@ -22,6 +22,10 @@ final class Store {
 
   boolean vibrate() { return p.getBoolean("vibrate", true); }
   void setVibrate(boolean v) { p.edit().putBoolean("vibrate", v).apply(); }
+  boolean showTafsir() { return p.getBoolean("show_tafsir", false); }
+  void setShowTafsir(boolean v) { p.edit().putBoolean("show_tafsir", v).apply(); }
+  String tafsirEd() { String e = p.getString("tafsir_ed", "ar.muyassar"); return e.equals("ar.jalalayn") ? e : "ar.muyassar"; }
+  void setTafsirEd(String e) { p.edit().putString("tafsir_ed", e).apply(); }
   int tasbihGoal() { return p.getInt("tasbih_goal", 33); }
   void setTasbihGoal(int g) { p.edit().putInt("tasbih_goal", g).apply(); }
   int tasbihCount() { return p.getInt("tasbih_count", 0); }

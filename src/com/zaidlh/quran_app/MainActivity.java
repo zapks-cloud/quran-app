@@ -19,6 +19,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ScrollView;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -62,6 +63,7 @@ public class MainActivity extends Activity {
     Ui.amiri = Typeface.createFromAsset(getAssets(), "Amiri-400.ttf");
     Ui.amiriBold = Typeface.createFromAsset(getAssets(), "Amiri-700.ttf");
     store = new Store(this);
+    Api.tafsirDir = new File(getFilesDir(), "tafsir");
     Ui.dark = store.dark();
     try {
       android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
@@ -128,59 +130,113 @@ public class MainActivity extends Activity {
   void showUpdate(JSONObject info) {
     updateShowing = true;
     final boolean force = info.optBoolean("force", false);
+    LinearLayout root = new LinearLayout(this);
+    root.setOrientation(LinearLayout.VERTICAL);
+    android.graphics.drawable.GradientDrawable gbg = new android.graphics.drawable.GradientDrawable(
+        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[] {Ui.EMERALD, 0xFF0A261D, 0xFF051711});
+    root.setBackground(gbg);
+    ScrollView sv = new ScrollView(this);
+    sv.setFillViewport(true);
     LinearLayout l = new LinearLayout(this);
     l.setOrientation(LinearLayout.VERTICAL);
-    l.setGravity(Gravity.CENTER);
-    l.setBackgroundColor(Ui.brandBg());
-    l.setPadding(Ui.dp(28), Ui.dp(28), Ui.dp(28), Ui.dp(28));
-    TextView mark = Ui.ui(this, "↓", 52, Ui.ON_PRIMARY, true);
-    mark.setGravity(Gravity.CENTER);
-    mark.setIncludeFontPadding(false);
-    mark.setBackground(Ui.oval(Ui.PRIMARY, 0, 0));
-    l.addView(mark, new LinearLayout.LayoutParams(Ui.dp(110), Ui.dp(110)));
-    TextView t = Ui.tv(this, "تحديث جديد متاح", 28, Ui.onBar(), true);
+    l.setGravity(Gravity.CENTER_HORIZONTAL);
+    l.setPadding(Ui.dp(24), Ui.dp(48), Ui.dp(24), Ui.dp(16));
+    FrameLayout mark = new FrameLayout(this);
+    mark.setBackground(Ui.oval(Ui.GOLD, 0, 0));
+    mark.setElevation(Ui.dp(6));
+    mark.addView(Ui.icon(this, R.drawable.ic_download, 56, Ui.ON_GOLD), new FrameLayout.LayoutParams(Ui.dp(56), Ui.dp(56), Gravity.CENTER));
+    l.addView(mark, new LinearLayout.LayoutParams(Ui.dp(112), Ui.dp(112)));
+    TextView t = Ui.tv(this, "تحديث جديد متاح", 34, Ui.onBar(), true);
     t.setGravity(Gravity.CENTER);
-    t.setPadding(0, Ui.dp(24), 0, Ui.dp(6));
+    t.setPadding(0, Ui.dp(28), 0, Ui.dp(8));
     l.addView(t);
     String vn = info.optString("versionName", "");
-    TextView s = Ui.ui(this, vn.isEmpty() ? "يتوفر إصدار أحدث من التطبيق" : "الإصدار " + vn + " متاح" + (versionName.isEmpty() ? "" : " (إصدارك الحالي " + versionName + ")"), 16, Ui.GOLD, true);
+    TextView s = Ui.ui(this, vn.isEmpty() ? "يتوفر إصدار أحدث من التطبيق" : "الإصدار " + vn + " متاح" + (versionName.isEmpty() ? "" : " (إصدارك الحالي " + versionName + ")"), 14, Ui.onBarSub(), false);
     s.setGravity(Gravity.CENTER);
     l.addView(s);
-    String notes = info.optString("notes", "");
-    if (!notes.isEmpty()) {
-      TextView n = Ui.ui(this, notes, 15, Ui.withAlpha(Ui.onBar(), 0.85f), false);
-      n.setGravity(Gravity.START);
-      n.setBackground(Ui.rect(0xFF0E2922, 16, Ui.withAlpha(Ui.GOLD_LINE, 0.20f), 1));
-      n.setPadding(Ui.dp(16), Ui.dp(12), Ui.dp(16), Ui.dp(12));
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-      lp.topMargin = Ui.dp(20);
-      l.addView(n, lp);
+    // release notes from update.json: a string (one bullet per line) or an array of strings
+    java.util.List<String> bullets = new ArrayList<>();
+    org.json.JSONArray na = info.optJSONArray("notes");
+    if (na != null) {
+      for (int i = 0; i < na.length(); i++) { String x = na.optString(i, "").trim(); if (!x.isEmpty()) bullets.add(x); }
+    } else {
+      for (String x : info.optString("notes", "").split("\\n")) { x = x.trim(); if (!x.isEmpty()) bullets.add(x); }
     }
+    if (!bullets.isEmpty()) {
+      LinearLayout card = new LinearLayout(this);
+      card.setOrientation(LinearLayout.VERTICAL);
+      card.setBackground(Ui.rect(Ui.withAlpha(Ui.EMERALD, 0.55f), 16, Ui.withAlpha(Ui.GOLD_LINE, 0.28f), 1));
+      card.setPadding(Ui.dp(16), Ui.dp(16), Ui.dp(16), Ui.dp(12));
+      LinearLayout hd = new LinearLayout(this);
+      hd.setGravity(Gravity.CENTER_VERTICAL);
+      hd.addView(Ui.ui(this, "أبرز التحديثات والمميزات الجديدة", 14, Ui.onBar(), true), new LinearLayout.LayoutParams(0, -2, 1f));
+      hd.addView(Ui.icon(this, R.drawable.ic_clock, 20, Ui.GOLD), new LinearLayout.LayoutParams(Ui.dp(20), Ui.dp(20)));
+      card.addView(hd);
+      View line = new View(this);
+      line.setBackgroundColor(Ui.withAlpha(Ui.GOLD_LINE, 0.22f));
+      LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-1, Ui.dp(1));
+      ll.setMargins(0, Ui.dp(12), 0, Ui.dp(6));
+      card.addView(line, ll);
+      for (String b : bullets) {
+        LinearLayout r = new LinearLayout(this);
+        r.setPadding(0, Ui.dp(8), 0, Ui.dp(8));
+        View dot = new View(this);
+        dot.setBackground(Ui.oval(Ui.GOLD, 0, 0));
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(Ui.dp(7), Ui.dp(7));
+        dl.topMargin = Ui.dp(8);
+        r.addView(dot, dl);
+        TextView bt = Ui.ui(this, b, 14, Ui.onBar(), false);
+        bt.setGravity(Gravity.START);
+        bt.setLineSpacing(0f, 1.3f);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, -2, 1f);
+        bl.setMarginStart(Ui.dp(10));
+        r.addView(bt, bl);
+        card.addView(r);
+      }
+      LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
+      cl.topMargin = Ui.dp(28);
+      l.addView(card, cl);
+    }
+    sv.addView(l);
+    root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
+    LinearLayout bot = new LinearLayout(this);
+    bot.setOrientation(LinearLayout.VERTICAL);
+    bot.setPadding(Ui.dp(24), Ui.dp(8), Ui.dp(24), Ui.dp(20));
     final ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
     pb.setMax(100);
     pb.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.GOLD));
     pb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Ui.withAlpha(Ui.PRIMARY, 0.25f)));
     pb.setVisibility(View.GONE);
-    LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, Ui.dp(10));
-    plp.topMargin = Ui.dp(24);
-    l.addView(pb, plp);
-    final TextView msg = Ui.ui(this, "", 15, Ui.onBar(), false);
+    bot.addView(pb, new LinearLayout.LayoutParams(-1, Ui.dp(10)));
+    final TextView msg = Ui.ui(this, "", 14, Ui.onBar(), false);
     msg.setGravity(Gravity.CENTER);
-    msg.setPadding(0, Ui.dp(10), 0, 0);
-    l.addView(msg);
-    final TextView btn = Ui.button(this, "تحديث الآن", Ui.PRIMARY, Ui.ON_PRIMARY);
-    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
-    blp.topMargin = Ui.dp(24);
-    l.addView(btn, blp);
+    msg.setPadding(0, Ui.dp(8), 0, Ui.dp(8));
+    bot.addView(msg);
+    final TextView btn = Ui.button(this, "تحديث الآن", 0xFFD9F0E4, 0xFF033828);
+    btn.setBackground(Ui.rect(0xFFD9F0E4, 16, 0, 0));
+    btn.setTextSize(18);
+    android.graphics.drawable.Drawable dd = getDrawable(R.drawable.ic_download).mutate();
+    dd.setTint(0xFF033828);
+    dd.setBounds(0, 0, Ui.dp(22), Ui.dp(22));
+    btn.setCompoundDrawablesRelative(dd, null, null, null);
+    btn.setCompoundDrawablePadding(Ui.dp(10));
+    btn.setElevation(Ui.dp(4));
+    btn.setMinHeight(Ui.dp(56));
+    bot.addView(btn, new LinearLayout.LayoutParams(-1, Ui.dp(56)));
     if (!force) {
-      TextView later = Ui.ui(this, "لاحقاً", 16, Ui.PRIMARY, true);
+      TextView later = Ui.ui(this, "لاحقاً", 16, Ui.onBarSub(), true);
       later.setGravity(Gravity.CENTER);
       later.setMinHeight(Ui.dp(48));
       later.setClickable(true);
       later.setPadding(Ui.dp(16), Ui.dp(14), Ui.dp(16), Ui.dp(14));
       later.setOnClickListener(v -> { updateShowing = false; showShell(); });
-      l.addView(later);
+      Ui.press(later);
+      LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(-1, -2);
+      ql.topMargin = Ui.dp(8);
+      bot.addView(later, ql);
     }
+    root.addView(bot);
+    final LinearLayout l2 = root;
     final boolean[] busy = {false};
     final boolean[] downloaded = {false};
     btn.setOnClickListener(v -> {
@@ -214,9 +270,9 @@ public class MainActivity extends Activity {
         }
       });
     });
-    set(l);
-    getWindow().setStatusBarColor(Ui.brandBg());
-    getWindow().setNavigationBarColor(Ui.brandBg());
+    set(l2);
+    getWindow().setStatusBarColor(Ui.EMERALD);
+    getWindow().setNavigationBarColor(0xFF051711);
   }
 
   interface Prog { void on(int pct); }
@@ -751,7 +807,7 @@ public class MainActivity extends Activity {
   }
 
   @Override public void onBackPressed() {
-    if (surah != null) closeSurah();
+    if (surah != null) { if (!surah.closeSheet()) closeSurah(); }
     else if (tab == 1 && Screens.back(this)) { }
     else if (tab == 0 && juzOpen > 0) { juzOpen = 0; showShell(); }
     else if (searching) { hideKeyboard(); searching = false; query = ""; showShell(); }

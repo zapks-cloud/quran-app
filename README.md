@@ -32,3 +32,7 @@ The adhkar in `assets/adhkar.json` come from two MIT-licensed public datasets. S
 
 Dark-first emerald / gold / mint palette, three tabs (Quran, Adhkar, Settings), Amiri for
 ayahs and titles, system sans-serif for UI text. Duas come from Hisn al-Muslim (see docs/ADHKAR_SOURCES.md).
+
+## v2.1.0
+
+Tafsir per ayah (Al-Muyassar `ar.muyassar` and Al-Jalalayn `ar.jalalayn`) from api.alquran.cloud, fetched once per surah and saved on the device. Restyled update page.

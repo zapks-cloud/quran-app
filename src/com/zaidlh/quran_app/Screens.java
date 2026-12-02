@@ -258,17 +258,16 @@ final class Screens {
 
   static LinearLayout remindersCard(final MainActivity a) {
     LinearLayout c = card(a, "التذكيرات");
-    if (!((android.app.NotificationManager) a.getSystemService(Context.NOTIFICATION_SERVICE)).areNotificationsEnabled()) {
-      TextView w = Ui.ui(a, "الإشعارات غير مسموحة للتطبيق في النظام", 14, Ui.sub(), false);
-      c.addView(w);
-      TextView open = Ui.button(a, "السماح بالإشعارات", Ui.chip(), Ui.text());
-      open.setTextSize(14);
-      open.setOnClickListener(v -> a.askNotifications());
-      LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(-1, -2);
-      ol.topMargin = Ui.dp(8);
-      ol.bottomMargin = Ui.dp(8);
-      c.addView(open, ol);
-    }
+    boolean enabled = a.notifsOn();
+    TextView w = Ui.ui(a, enabled ? "الإشعارات مفعّلة للتطبيق في النظام" : "الإشعارات غير مفعّلة للتطبيق في النظام، لذلك لن يظهر أي إشعار", 14, enabled ? Ui.sub() : Ui.goldText(), !enabled);
+    c.addView(w);
+    TextView open = Ui.button(a, enabled ? "فتح إعدادات الإشعارات" : "تفعيل الإشعارات", Ui.chip(), Ui.text());
+    open.setTextSize(14);
+    open.setOnClickListener(v -> { if (enabled) a.openNotifSettings(); else a.askNotifications(); });
+    LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(-1, -2);
+    ol.topMargin = Ui.dp(8);
+    ol.bottomMargin = Ui.dp(8);
+    c.addView(open, ol);
     for (final String id : Notifs.IDS) {
       c.addView(toggleRow(a, Notifs.label(id), Notifs.sub(id), a.store.nOn(id), on -> {
         a.store.setNOn(id, on);
@@ -302,10 +301,12 @@ final class Screens {
     TextView test = Ui.button(a, "جرّب إشعاراً الآن", Ui.chip(), Ui.text());
     test.setTextSize(14);
     test.setOnClickListener(v -> {
-      a.askNotifications();
-      if (((android.app.NotificationManager) a.getSystemService(Context.NOTIFICATION_SERVICE)).areNotificationsEnabled()) {
+      if (a.notifsOn()) {
         Notifs.post(a, "morning", true);
         Ui.toast(a, "أُرسل إشعار تجريبي");
+      } else {
+        Ui.toast(a, "الإشعارات غير مفعّلة، فعّلها أولاً");
+        a.askNotifications();
       }
     });
     LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(-1, -2);

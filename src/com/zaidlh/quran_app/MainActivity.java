@@ -130,22 +130,54 @@ public class MainActivity extends Activity {
     });
   }
 
+  boolean notifsOn() { return ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled(); }
+
+  void openNotifSettings() {
+    android.content.Intent i = android.os.Build.VERSION.SDK_INT >= 26
+        ? new android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())
+        : new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName()));
+    try { startActivity(i); } catch (Exception ignored) { }
+  }
+
+  /** Asks for the notification permission (Android 13+ shows the system prompt only for the first ask or two); otherwise opens the system notification settings. */
   void askNotifications() {
-    if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+    if (notifsOn()) return;
+    if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED && !store.flag("perm_asked")) {
+      store.setFlag("perm_asked");
       requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 77);
-    } else if (!((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled()) {
-      android.content.Intent i = android.os.Build.VERSION.SDK_INT >= 26
-          ? new android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())
-          : new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName()));
-      try { startActivity(i); } catch (Exception ignored) { }
+    } else {
+      openNotifSettings();
     }
   }
 
   @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
     super.onRequestPermissionsResult(code, p, r);
-    if (code != 77) return;
-    if (r.length > 0 && r[0] != android.content.pm.PackageManager.PERMISSION_GRANTED) Ui.toast(this, "لم يُسمح بالإشعارات. يمكنك السماح بها من إعدادات النظام");
+    if (code != 77 && code != 78) return;
+    boolean ok = r.length > 0 && r[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    if (ok) { Notifs.channels(this); Notifs.scheduleAll(this); UpdateJob.schedule(this); }
+    else if (code == 77) Ui.toast(this, "لم يُسمح بالإشعارات. يمكنك السماح بها من الإعدادات > فتح إعدادات الإشعارات");
     if (tab == 2 && surah == null) showShell(false);
+  }
+
+  /** One friendly question at the first start after install/update: turn the reminders on? */
+  void maybeAskNotifIntro() {
+    if (store.flag("notif_intro") || updateShowing || surah != null) return;
+    boolean anyOn = false;
+    for (String id : Notifs.IDS) if (store.nOn(id)) anyOn = true;
+    store.setFlag("notif_intro");
+    if (anyOn && notifsOn()) return;
+    int theme = Ui.dark ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert;
+    android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this, theme)
+        .setTitle("تفعيل الإشعارات؟")
+        .setMessage("يمكن للتطبيق تذكيرك بأذكار الصباح والمساء وبوردك اليومي، وإظهار أزرار التلاوة وإشعار التحديثات. هل تريد تفعيل تذكيرات الصباح والمساء والورد الآن؟ يمكنك تغيير ذلك لاحقاً من الإعدادات.")
+        .setPositiveButton("تفعيل", (dd, w) -> {
+          store.setNOn("morning", true); store.setNOn("evening", true); store.setNOn("wird", true);
+          Notifs.scheduleAll(this);
+          askNotifications();
+        })
+        .setNegativeButton("ليس الآن", null)
+        .create();
+    dlg.show();
   }
 
   void bars(int navColor) {
@@ -445,7 +477,7 @@ public class MainActivity extends Activity {
     bars(Ui.barSolid());
     if (tab != 1) Screens.reset();
     if (tab == 0) buildHome(); else if (tab == 1) Screens.adhkar(this); else Screens.settings(this);
-    if (pendingOpen != null) consumeOpen();
+    if (pendingOpen != null) consumeOpen(); else ui.postDelayed(this::maybeAskNotifIntro, 600);
     if (animate) {
       shellContent.setAlpha(0f);
       shellContent.setTranslationY(Ui.dp(10));

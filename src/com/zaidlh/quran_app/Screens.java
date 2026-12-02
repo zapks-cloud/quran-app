@@ -337,7 +337,7 @@ final class Screens {
       if (a.notifsOn()) {
         Notifs.post(a, "morning", true);
         a.ui.postDelayed(() -> Notifs.postPlainTest(a), 3000);
-        Ui.toast(a, "أُرسل إشعار تجريبي، وبعد ٣ ثوانٍ إشعار عادي. افتح «تشخيص الإشعارات» لرؤية النتيجة");
+        Ui.toast(a, "أُرسل إشعار تذكير تجريبي، وبعد ٣ ثوانٍ إشعار اختبار. افتح «تشخيص الإشعارات» لرؤية النتيجة");
       } else {
         Ui.toast(a, "الإشعارات غير مفعّلة، فعّلها أولاً");
         a.askNotifications();

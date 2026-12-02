@@ -8,19 +8,20 @@ import android.content.ComponentName;
 import android.content.Context;
 import org.json.JSONObject;
 
-/** Once-a-day background check of update.json. Notifies once per new version. */
+/** Every-6-hours background check of update.json. Notifies once per new version. */
 public final class UpdateJob extends JobService {
-  static final int JOB_ID = 7001;
+  static final int JOB_ID = 7002;
 
   /** Arms (or cancels, when the setting is off) the daily check. Keeps an already pending job so its timer is not reset. */
   static void schedule(Context c) {
     armAlarm(c, 6L * 60 * 60 * 1000);
     try {
       JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+      js.cancel(7001);
       if (!new Store(c).updOn()) { js.cancel(JOB_ID); return; }
       if (js.getPendingJob(JOB_ID) != null) return;
       js.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(c, UpdateJob.class))
-          .setPeriodic(24L * 60 * 60 * 1000)
+          .setPeriodic(6L * 60 * 60 * 1000)
           .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
           .setPersisted(true).build());
     } catch (Exception ignored) { }
@@ -42,7 +43,7 @@ public final class UpdateJob extends JobService {
     } catch (Exception e) { NLog.add(c, "update check FAILED " + e); }
   }
 
-  /** Second, independent path: an inexact alarm about every 24h (some OEMs delay JobScheduler). */
+  /** Second, independent path: an inexact alarm about every 6h (some OEMs delay JobScheduler). */
   static void armAlarm(Context c, long delayMs) {
     try {
       android.app.AlarmManager am = (android.app.AlarmManager) c.getSystemService(Context.ALARM_SERVICE);

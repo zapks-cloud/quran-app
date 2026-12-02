@@ -142,31 +142,11 @@ final class Notifs {
       openLabel = "افتح سورة الكهف";
       text = "حان وقت قراءة سورة الكهف";
     }
-    RemoteViews big = new RemoteViews(c.getPackageName(), R.layout.notif_big);
-    NotifArt.fill(c, big, title);
-    big.setTextViewText(R.id.n_sub, text.replace(" · ", "\n"));
-    big.setViewVisibility(R.id.n_ctl, android.view.View.GONE);
-    if (pTotal > 0) {
-      big.setProgressBar(R.id.n_bar, pTotal, pDone, false);
-      big.setTextViewText(R.id.n_t1, Screens.arDigits(pDone + "") + " / " + Screens.arDigits(pTotal + ""));
-      big.setViewVisibility(R.id.n_t2, android.view.View.GONE);
-    } else {
-      big.setViewVisibility(R.id.n_bar, android.view.View.GONE);
-      big.setViewVisibility(R.id.n_times, android.view.View.GONE);
-    }
-    RemoteViews small = new RemoteViews(c.getPackageName(), R.layout.notif_small);
-    small.setImageViewBitmap(R.id.n_art, NotifArt.art(c));
-    small.setTextViewText(R.id.n_title, title);
-    small.setTextViewText(R.id.n_sub, text);
-    small.setViewVisibility(R.id.n_play, android.view.View.GONE);
     Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, channelOf(id)) : new Notification.Builder(c);
     b.setSmallIcon(R.drawable.ic_notif)
         .setContentTitle(title)
         .setContentText(text)
-        .setStyle(new Notification.DecoratedCustomViewStyle())
-        .setCustomContentView(small)
-        .setCustomBigContentView(big)
-        .setLargeIcon(NotifArt.icon(c))
+        .setStyle(new Notification.BigTextStyle().bigText(text))
         .setColor(0xFF114232)
         .setCategory(Notification.CATEGORY_REMINDER)
         .setAutoCancel(true)
@@ -174,6 +154,7 @@ final class Notifs {
         .addAction(0, openLabel, open(c, id))
         .addAction(0, "بعد " + Screens.arDigits(snoozeMinutes(id) + "") + " د", bc(c, A_SNOOZE, id, 4))
         .addAction(0, "تم", bc(c, A_DONE, id, 3));
+    if (pTotal > 0) b.setProgress(pTotal, pDone, false);
     if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_DEFAULT);
     safeNotify(c, nm, 1000 + index(id), b, channelOf(id), title, text, open(c, id), "reminder:" + id);
   }
@@ -246,22 +227,9 @@ final class Notifs {
     PendingIntent open = PendingIntent.getActivity(c, 77, oi, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     Intent li = new Intent(A_LATER).setComponent(new ComponentName(c, NotifReceiver.class)).putExtra("id", "update");
     PendingIntent later = PendingIntent.getBroadcast(c, 78, li, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-    RemoteViews big = new RemoteViews(c.getPackageName(), R.layout.notif_big);
-    NotifArt.fill(c, big, title);
-    big.setTextViewText(R.id.n_sub, text);
-    big.setViewVisibility(R.id.n_ctl, android.view.View.GONE);
-    big.setViewVisibility(R.id.n_bar, android.view.View.GONE);
-    big.setViewVisibility(R.id.n_times, android.view.View.GONE);
-    RemoteViews small = new RemoteViews(c.getPackageName(), R.layout.notif_small);
-    small.setImageViewBitmap(R.id.n_art, NotifArt.art(c));
-    small.setTextViewText(R.id.n_title, title);
-    small.setTextViewText(R.id.n_sub, text);
-    small.setViewVisibility(R.id.n_play, android.view.View.GONE);
     Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, "updates") : new Notification.Builder(c);
     b.setSmallIcon(R.drawable.ic_notif).setContentTitle(title).setContentText(text)
-        .setStyle(new Notification.DecoratedCustomViewStyle())
-        .setCustomContentView(small).setCustomBigContentView(big)
-        .setLargeIcon(NotifArt.icon(c)).setColor(0xFF114232)
+        .setStyle(new Notification.BigTextStyle().bigText(text)).setColor(0xFF114232)
         .setCategory(Notification.CATEGORY_RECOMMENDATION)
         .setAutoCancel(true).setContentIntent(open)
         .addAction(0, "تحديث الآن", open)

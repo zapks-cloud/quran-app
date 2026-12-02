@@ -11,6 +11,6 @@ cp out/base.apk out/unsigned.apk
 (cd out/dex && zip -q ../unsigned.apk classes.dex)
 $BT/zipalign -f -p 4 out/unsigned.apk out/aligned.apk
 P=$(cat "${PASSFILE:?set PASSFILE}")
-$BT/apksigner sign --ks "${KEYSTORE:?set KEYSTORE}" --ks-key-alias quran --ks-pass pass:$P --key-pass pass:$P --out out/quran-app-1.0.0.apk out/aligned.apk
-$BT/apksigner verify --print-certs out/quran-app-1.0.0.apk
-ls -l out/quran-app-1.0.0.apk
+$BT/apksigner sign --ks "${KEYSTORE:?set KEYSTORE}" --ks-key-alias quran --ks-pass pass:$P --key-pass pass:$P --out out/quran-app-${VN:-1.0.0}.apk out/aligned.apk
+$BT/apksigner verify --print-certs out/quran-app-${VN:-1.0.0}.apk
+ls -l out/quran-app-${VN:-1.0.0}.apk

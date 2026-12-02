@@ -127,14 +127,23 @@ final class Screens {
     // 2. default reciter (+ keep screen on)
     LinearLayout rec = card(a, "القارئ الافتراضي");
     int curR = java.util.Arrays.asList(Api.RECITER_IDS).indexOf(a.store.reciter());
-    choiceRows(a, rec, Api.RECITER_NAMES, curR, i -> { a.store.setReciter(Api.RECITER_IDS[i]); a.showShell(false); });
+    String[] rn = Api.RECITER_NAMES;
+    if (curR < 0) { // a reciter picked from the full mp3quran.net list: show it as the selected row
+      rn = java.util.Arrays.copyOf(Api.RECITER_NAMES, Api.RECITER_NAMES.length + 1);
+      rn[rn.length - 1] = Reciters.name(a, a.store.reciter());
+      curR = rn.length - 1;
+    }
+    choiceRows(a, rec, rn, curR, i -> { if (i < Api.RECITER_IDS.length) { a.store.setReciter(Api.RECITER_IDS[i]); a.showShell(false); } });
+    TextView more = Ui.tv(a, "لاختيار قارئ آخر من أكثر من ٢٤٠ قارئاً، افتح أي سورة واضغط اسم القارئ ثم ابحث.", 12, Ui.sub(), false);
+    more.setPadding(0, Ui.dp(6), 0, 0);
+    rec.addView(more);
     LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(-1, -2);
     kl.topMargin = Ui.dp(8);
     rec.addView(toggleRow(a, "إبقاء الشاشة مضيئة", "أثناء القراءة والتلاوة", a.store.keepScreen(), c -> a.store.setKeepScreen(c), "إبقاء الشاشة مضيئة"), kl);
     LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, -2);
     fl.topMargin = Ui.dp(8);
     rec.addView(toggleRow(a, "تلاوة السورة كاملة", "ملف واحد لكل سورة، ويعود لآية بآية إن تعذّر", a.store.fullAudio(), c -> a.store.setFullAudio(c), "تلاوة السورة كاملة"), fl);
-    TextView src = Ui.ui(a, "التلاوات الكاملة من mp3quran.net وتلاوات الآية بآية من Al Quran Cloud (cdn.islamic.network). حقوق التلاوات لأصحابها، وتُبثّ ولا تُحفظ في التطبيق.", 12, Ui.sub(), false);
+    TextView src = Ui.ui(a, "التلاوات الكاملة وقائمة القرّاء من mp3quran.net، وتلاوات الآية بآية للقرّاء الخمسة من Al Quran Cloud (cdn.islamic.network). حقوق التلاوات لأصحابها، وتُبثّ ولا تُحفظ في التطبيق.", 12, Ui.sub(), false);
     src.setPadding(0, Ui.dp(8), 0, 0);
     rec.addView(src);
     col.addView(rec);
@@ -257,6 +266,30 @@ final class Screens {
     shellAdd(a, scroll(a, col));
   }
 
+  static boolean batteryIgnored(Context a) {
+    try { return android.os.Build.VERSION.SDK_INT >= 23 && ((android.os.PowerManager) a.getSystemService(Context.POWER_SERVICE)).isIgnoringBatteryOptimizations(a.getPackageName()); } catch (Throwable e) { return false; }
+  }
+
+  static void openAppInfo(MainActivity a) {
+    try { a.startActivity(new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + a.getPackageName()))); } catch (Exception ignored) { }
+  }
+
+  /** Opens the OEM auto-start list when this phone has one (Oppo/Realme/ColorOS names, untested), otherwise the app info page. */
+  static void openAutoStart(MainActivity a) {
+    String[][] cands = {
+        {"com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"},
+        {"com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"},
+        {"com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"},
+        {"com.coloros.oppoguardelf", "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity"}};
+    for (String[] cn : cands) {
+      try {
+        android.content.Intent i = new android.content.Intent().setComponent(new android.content.ComponentName(cn[0], cn[1])).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (a.getPackageManager().resolveActivity(i, 0) != null) { a.startActivity(i); return; }
+      } catch (Exception ignored) { }
+    }
+    openAppInfo(a);
+  }
+
   static String fmtTime(int h, int m) {
     int h12 = h % 12 == 0 ? 12 : h % 12;
     return arDigits(h12 + ":" + (m < 10 ? "0" : "") + m) + (h < 12 ? " ص" : " م");
@@ -275,11 +308,28 @@ final class Screens {
     }
     sb.append("playback service running: ").append(PlaybackService.inst != null).append("   live surah: ").append(SurahScreen.live != null).append("\n");
     sb.append("update toggle: ").append(a.store.updOn()).append("  last notified vc: ").append(a.store.updNotified()).append("\n");
+    sb.append("\n--- background update checks (last run) ---\n").append(BgRuns.report(a));
+    android.content.SharedPreferences bp = a.getSharedPreferences("bgruns", Context.MODE_PRIVATE);
+    java.text.SimpleDateFormat tf = new java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US);
+    sb.append("now: ").append(tf.format(new java.util.Date())).append("  interval: ").append(a.store.updMin()).append(" min\n");
+    long aat = bp.getLong("alarm_at", 0);
+    sb.append("alarm armed: ").append(bp.getString("alarm_kind", "never")).append(aat == 0 ? "" : ", next at " + tf.format(new java.util.Date(aat))).append("\n");
+    try { if (android.os.Build.VERSION.SDK_INT >= 31) sb.append("canScheduleExactAlarms: ").append(((android.app.AlarmManager) a.getSystemService(Context.ALARM_SERVICE)).canScheduleExactAlarms()).append("\n"); } catch (Throwable t) { sb.append("exact alarm check error ").append(t).append("\n"); }
+    try {
+      android.app.job.JobScheduler js = (android.app.job.JobScheduler) a.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+      android.app.job.JobInfo pj = js.getPendingJob(UpdateJob.JOB_ID);
+      sb.append("job pending: ").append(pj != null).append(pj == null ? "" : " every " + pj.getIntervalMillis() / 60000 + " min, persisted=" + pj.isPersisted()).append("\n");
+    } catch (Throwable t) { sb.append("job check error ").append(t).append("\n"); }
+    sb.append("battery optimisation ignored: ").append(batteryIgnored(a)).append("\n");
+    try { if (android.os.Build.VERSION.SDK_INT >= 28) sb.append("standby bucket: ").append(((android.app.usage.UsageStatsManager) a.getSystemService(Context.USAGE_STATS_SERVICE)).getAppStandbyBucket()).append(" (10 active, 20 working, 30 frequent, 40 rare, 45 restricted)\n"); } catch (Throwable t) { sb.append("bucket error ").append(t).append("\n"); }
+    sb.append("keep-checking service: setting=").append(a.store.keepSvc()).append(" running=").append(KeepService.running).append("\n");
+    sb.append("media tile: last duration=").append(PlaybackService.lastDurMeta).append("ms position=").append(PlaybackService.lastPos).append("ms playing=").append(PlaybackService.lastPlayingState).append("\n");
+    sb.append("reciters in list: ").append(Reciters.list(a).size()).append("\n");
     sb.append("reminders on: ");
     for (String id : Notifs.IDS) sb.append(id).append("=").append(a.store.nOn(id)).append(" ");
     sb.append("\nactive in shade (ids): ");
     try { for (android.service.notification.StatusBarNotification s : nm.getActiveNotifications()) sb.append(s.getId()).append(" "); } catch (Throwable t) { sb.append("error ").append(t); }
-    sb.append("\n\n--- log (last 30) ---\n").append(NLog.all(a));
+    sb.append("\n\n--- log (last 120) ---\n").append(NLog.all(a));
     android.widget.ScrollView sv = new android.widget.ScrollView(a);
     TextView t = new TextView(a);
     t.setText(sb.toString());
@@ -354,6 +404,28 @@ final class Screens {
     TextView en = Ui.tv(a, "الفحص كل دقيقة يعمل فقط أثناء فتح التطبيق أو تشغيل التلاوة. في الخلفية يحدّده أندرويد بحد أدنى ١٥ دقيقة.", 12, Ui.sub(), false);
     en.setPadding(0, Ui.dp(6), 0, 0);
     c.addView(en);
+    c.addView(toggleRow(a, "فحص مستمر في الخلفية", "خدمة بإشعار صامت صغير تفحص التحديث بانتظام، كحل أخير إذا أوقف النظام الفحص", a.store.keepSvc(), on -> {
+      a.store.setKeepSvc(on);
+      UpdateJob.schedule(a);
+    }, "فحص مستمر في الخلفية"), el);
+    final boolean ign = batteryIgnored(a);
+    TextView bat = Ui.button(a, ign ? "توفير البطارية: التطبيق مُستثنى ✓" : "استثناء التطبيق من توفير البطارية", Ui.chip(), Ui.text());
+    bat.setTextSize(14);
+    bat.setOnClickListener(v -> {
+      if (batteryIgnored(a)) { Ui.toast(a, "التطبيق مُستثنى بالفعل"); return; }
+      try { a.startActivity(new android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + a.getPackageName()))); }
+      catch (Exception e) { try { a.startActivity(new android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception e2) { openAppInfo(a); } }
+    });
+    LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, -2);
+    bl.topMargin = Ui.dp(8);
+    c.addView(bat, bl);
+    TextView auto = Ui.button(a, "التشغيل التلقائي ومعلومات التطبيق", Ui.chip(), Ui.text());
+    auto.setTextSize(14);
+    auto.setOnClickListener(v -> openAutoStart(a));
+    c.addView(auto, bl);
+    TextView hint = Ui.tv(a, "في أجهزة Oppo / Realme (ColorOS) غالباً يلزم: التشغيل التلقائي ← تفعيل، واستخدام البطارية ← السماح بالنشاط في الخلفية، وقفل التطبيق في قائمة التطبيقات الأخيرة. قد تختلف التسميات حسب إصدار النظام.", 12, Ui.sub(), false);
+    hint.setPadding(0, Ui.dp(6), 0, 0);
+    c.addView(hint);
     TextView test = Ui.button(a, "جرّب إشعاراً الآن", Ui.chip(), Ui.text());
     test.setTextSize(14);
     test.setOnClickListener(v -> {

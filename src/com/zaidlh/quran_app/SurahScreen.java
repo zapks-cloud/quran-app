@@ -44,6 +44,8 @@ final class SurahScreen {
   // v2.6.0 full-surah mode: one file per surah, ayah follows the playback position
   boolean full, fullFailed;
   int[] tSt, tEn;
+  float holdFrac; int holdCur; // bottom player stays as it was while a single ayah plays
+  boolean noTiming; // full file plays, but this reciter/surah has no usable ayah timing: no ayah highlight
   final Runnable pollRun = new Runnable() { @Override public void run() { pollFull(); } };
   long userScrollAt = 0;
   // v2.2 player extras
@@ -451,11 +453,33 @@ final class SurahScreen {
   /** Current ayah number / total, so the bar is full on the last ayah. */
   float overallFrac() {
     if (ayahs == null || ayahs.length == 0) return 0f;
+    if (singleOnly) return holdFrac;
+    if (full && mp != null && mpReady) {
+      try { int d = mp.getDuration(); if (d > 0) return Math.max(0f, Math.min(1f, mp.getCurrentPosition() / (float) d)); } catch (Exception ignored) { }
+    }
     return (cur + 1) / (float) ayahs.length;
   }
 
   void seekOverall(float f) {
     if (ayahs == null) return;
+    endSingle();
+    if (full && mp != null && mpReady) {
+      try {
+        int d = mp.getDuration();
+        if (d > 0) {
+          int p = (int) (Math.max(0f, Math.min(1f, f)) * d);
+          mp.seekTo(p);
+          if (tSt != null) {
+            int idx = 0;
+            for (int i = 0; i < tSt.length; i++) { if (tSt[i] <= p + 60) idx = i; else break; }
+            if (idx != cur) { cur = idx; repeatDone = 0; playingIdx = cur; save(); if (adapter != null) adapter.notifyDataSetChanged(); scrollToCur(false); }
+          }
+          updateBar();
+          PlaybackService.sync(a);
+          return;
+        }
+      } catch (Exception ignored) { }
+    }
     int k = Math.max(0, Math.min(ayahs.length - 1, (int) Math.ceil(f * ayahs.length) - 1));
     if (k == cur) return;
     if (fullJump(k)) return;
@@ -493,23 +517,23 @@ final class SurahScreen {
   boolean busyAudio() { return loadingAudio || (playing && !mpReady); }
 
   void updateBar() {
-    int ic = playing ? R.drawable.ic_pause : R.drawable.ic_play;
+    int ic = (playing && !singleOnly) ? R.drawable.ic_pause : R.drawable.ic_play;
     playIcon.setImageResource(ic);
     miniPlayIcon.setImageResource(ic);
-    int idx = Math.max(0, java.util.Arrays.asList(Api.RECITER_IDS).indexOf(a.store.reciter()));
-    reciterTx.setText(Api.RECITER_NAMES[idx]);
+    reciterTx.setText(Reciters.name(a, a.store.reciter()));
     paintExtra(repeatB, repeatMode != 0);
     paintExtra(speedB, Math.abs(speed - 1f) > 0.01f);
     paintExtra(sleepB, sleepMin != 0);
-    boolean busy = busyAudio();
+    boolean busy = busyAudio() && !singleOnly;
+    final int bc = singleOnly ? holdCur : cur;
     statusSpin.setVisibility(busy ? View.VISIBLE : View.GONE);
-    boolean pOff = busy || ayahs == null || cur <= 0, nOff = busy || ayahs == null || cur >= ayahs.length - 1;
+    boolean pOff = busy || ayahs == null || bc <= 0, nOff = busy || ayahs == null || bc >= ayahs.length - 1;
     prevB.setEnabled(!pOff);
     prevB.setAlpha(pOff ? 0.4f : 1f);
     nextB.setEnabled(!nOff);
     nextB.setAlpha(nOff ? 0.4f : 1f);
     kick();
-    if (ayahs != null) status.setText("الآية " + Arabic.toAr(cur + 1) + " من " + Arabic.toAr(ayahs.length));
+    if (ayahs != null) status.setText("الآية " + Arabic.toAr(bc + 1) + " من " + Arabic.toAr(ayahs.length));
     if (adapter != null) adapter.notifyDataSetChanged();
     int pi = playing ? playingIdx : -1;
     if (pi != lastPlay) {
@@ -523,7 +547,17 @@ final class SurahScreen {
   Runnable syncRun;
 
   /** The media notification shows while audio is playing or paused mid-surah. */
-  boolean wantNotification() { return !destroyed && (playing || (mp != null && mpReady) || loadingAudio); }
+  /** A single ayah played from its card: no media notification, and the bottom player (icon, bar, counter) is left alone. */
+  void beginSingle(int k) {
+    if (!singleOnly) { holdFrac = overallFrac(); holdCur = cur; }
+    cur = k;
+    singleOnly = true;
+  }
+  void endSingle() {
+    if (singleOnly) { cur = holdCur; singleOnly = false; }
+  }
+
+  boolean wantNotification() { return !destroyed && !singleOnly && (playing || (mp != null && mpReady) || loadingAudio); }
 
   void syncMedia() {
     if (destroyed) return;
@@ -647,8 +681,7 @@ final class SurahScreen {
         nowPlaying ? Ui.PRIMARY : Ui.chip(), nowPlaying ? Ui.ON_PRIMARY : Ui.text(), nowPlaying ? Ui.ON_PRIMARY : Ui.text(),
         nowPlaying ? 0 : Ui.cardBorder(), null, () -> {
           if (playing && playingIdx == kk) { pause(); return; }
-          cur = kk;
-          singleOnly = true;
+          beginSingle(kk);
           save();
           stop();
           play();
@@ -777,7 +810,7 @@ final class SurahScreen {
     if (ayahs == null) return;
     if (playing) { pause(); return; }
     whole = true;
-    singleOnly = false;
+    if (singleOnly) { endSingle(); releasePlayer(); }
     if (mp != null && !loadingAudio && mpReady) resume();
     else {
       askMediaNotifications();
@@ -810,6 +843,13 @@ final class SurahScreen {
   void step(int d) {
     pendingSeek = -1f;
     if (ayahs == null) return;
+    endSingle();
+    if (full && tSt == null && mp != null && mpReady) { // no ayah timing: next/previous = neighbouring surah
+      Reciters.R rc = Reciters.get(a, a.store.reciter());
+      int nx = Reciters.nextAvail(rc, n, d > 0 ? 1 : -1);
+      if (nx > 0) { PlaybackService.keepUntil = System.currentTimeMillis() + 4000; a.openSurah(nx, 1, true); }
+      return;
+    }
     int k = cur + d;
     if (k < 0 || k >= ayahs.length) return;
     if (fullJump(k)) return;
@@ -832,19 +872,32 @@ final class SurahScreen {
     if (ayahs == null) return;
     save();
     adapter.notifyDataSetChanged();
-    if (a.store.fullAudio() && !fullFailed) {
-      if (tSt != null) { playFull(); return; }
+    final Reciters.R rc = Reciters.get(a, a.store.reciter());
+    if (!rc.has[n]) {
+      Ui.toast(a, "هذه السورة غير متوفرة بصوت هذا القارئ");
+      playing = false;
+      updateBar();
+      return;
+    }
+    if (singleOnly && !rc.builtin && (rc.read < 0 || noTiming)) {
+      Ui.toast(a, "لا توجد أوقات للآيات لهذا القارئ، شغّل السورة كاملة من الأسفل");
+      playing = false;
+      updateBar();
+      return;
+    }
+    if (!rc.builtin || (a.store.fullAudio() && !fullFailed)) {
+      if (tSt != null || noTiming) { playFull(); return; }
+      if (rc.read < 0) { noTiming = true; NLog.add(a, "no ayah timing for " + rc.id + ": full surah without highlight"); playFull(); return; }
       loadingAudio = true;
       updateBar();
-      final int ri = Math.max(0, java.util.Arrays.asList(Api.RECITER_IDS).indexOf(a.store.reciter()));
       final int cnt = ayahs.length;
       a.io.execute(() -> {
         try {
-          final int[][] t = api.timing(n, ri, cnt);
+          final int[][] t = api.timingRead(n, rc.read, cnt);
           a.ui.post(() -> { loadingAudio = false; tSt = t[0]; tEn = t[1]; if (!destroyed) playFull(); });
         } catch (Exception e) {
-          NLog.add(a, "full-surah timing failed (" + e + "): per-ayah mode");
-          a.ui.post(() -> { loadingAudio = false; fullFailed = true; if (!destroyed) play(); });
+          NLog.add(a, "full-surah timing failed (" + e + ")" + (rc.builtin ? ": per-ayah mode" : ": full surah without highlight"));
+          a.ui.post(() -> { loadingAudio = false; if (rc.builtin) fullFailed = true; else noTiming = true; if (!destroyed) play(); });
         }
       });
       return;
@@ -941,23 +994,34 @@ final class SurahScreen {
 
   /** Full-surah file: start at the current ayah (from 0 when playing the whole surah from ayah 1, so the opening is heard). */
   void playFull() {
-    if (tSt == null || cur >= tSt.length) { fullFailed = true; play(); return; }
+    final Reciters.R rc = Reciters.get(a, a.store.reciter());
+    if (tSt != null && cur >= tSt.length) { tSt = null; tEn = null; noTiming = true; }
+    if (tSt == null && rc.builtin && !noTiming) { fullFailed = true; play(); return; }
     releasePlayer();
     full = true;
-    playingIdx = cur;
+    playingIdx = tSt == null ? -1 : cur;
+    if (tSt == null && (cur > 0 || singleOnly) && !playing) Ui.toast(a, "لا توجد أوقات للآيات لهذا القارئ، تُشغَّل السورة كاملة");
     repeatDone = 0;
     pendingSeek = -1f;
-    final int ri = Math.max(0, java.util.Arrays.asList(Api.RECITER_IDS).indexOf(a.store.reciter()));
-    final int start0 = (!singleOnly && cur == 0) ? 0 : tSt[cur];
+    final int start0 = tSt == null ? 0 : ((!singleOnly && cur == 0) ? 0 : tSt[cur]);
     mp = new MediaPlayer();
     mpReady = false;
     try {
       mp.setAudioAttributes(new AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).setUsage(AudioAttributes.USAGE_MEDIA).build());
       try { mp.setWakeMode(a, android.os.PowerManager.PARTIAL_WAKE_LOCK); } catch (Throwable ignored) { }
-      mp.setDataSource(Api.fullUrl(ri, n));
+      mp.setDataSource(Reciters.fileUrl(rc, n));
       mp.setOnPreparedListener(m -> {
         mpReady = true;
-        try { if (start0 > 0) m.seekTo(start0); } catch (Exception ignored) { }
+        int s0 = start0;
+        try {
+          int dur = m.getDuration();
+          if (tSt != null && dur > 0 && tEn[tEn.length - 1] > dur + 8000) { // timings do not belong to this file: drop them rather than highlight wrongly
+            NLog.add(a, "timing ends at " + tEn[tEn.length - 1] + "ms but file is " + dur + "ms: highlight off");
+            tSt = null; tEn = null; noTiming = true; playingIdx = -1; s0 = 0;
+            adapter.notifyDataSetChanged();
+          }
+        } catch (Exception ignored) { }
+        try { if (s0 > 0) m.seekTo(s0); } catch (Exception ignored) { }
         m.start();
         applySpeed(m);
         updateBar();
@@ -967,8 +1031,8 @@ final class SurahScreen {
       });
       mp.setOnCompletionListener(m -> {
         if (destroyed) return;
-        if (whole && !singleOnly && n < 114) {
-          final int nx = n + 1;
+        final int nx = Reciters.nextAvail(rc, n, 1);
+        if (whole && !singleOnly && nx > 0) {
           Ui.toast(a, "الانتقال إلى سورة " + Surahs.NAMES[nx - 1]);
           PlaybackService.keepUntil = System.currentTimeMillis() + 20000; // keep the media service alive while the next surah loads
           a.ui.post(() -> { if (!destroyed) a.openSurah(nx, 1, true); });
@@ -978,6 +1042,15 @@ final class SurahScreen {
         }
       });
       mp.setOnErrorListener((m, w, e) -> {
+        if (!rc.builtin) {
+          NLog.add(a, "full-surah player error " + w + "/" + e + " (" + rc.id + ")");
+          mpReady = false;
+          releasePlayer();
+          playing = false;
+          Ui.toast(a, "تعذّر تشغيل السورة لهذا القارئ");
+          updateBar();
+          return true;
+        }
         NLog.add(a, "full-surah player error " + w + "/" + e + ": per-ayah mode");
         mpReady = false;
         fullFailed = true;
@@ -991,17 +1064,18 @@ final class SurahScreen {
       mp.prepareAsync();
     } catch (Exception e) {
       NLog.add(a, "full-surah setup failed " + e);
-      fullFailed = true;
       releasePlayer();
-      play();
+      if (rc.builtin) { fullFailed = true; play(); } else { playing = false; Ui.toast(a, "تعذّر تشغيل السورة لهذا القارئ"); updateBar(); }
     }
   }
 
   /** Follows the playback position: moves the highlighted ayah, honours repeat and single-ayah play. */
   void pollFull() {
-    if (destroyed || !full || mp == null || !mpReady || !playing || tSt == null) return;
+    if (destroyed || !full || mp == null || !mpReady || !playing) return;
     int pos;
     try { pos = mp.getCurrentPosition(); } catch (Exception e) { return; }
+    kick(); // surah-level progress bar follows the position
+    if (tSt == null) { a.ui.postDelayed(pollRun, 250); return; }
     int idx = 0;
     for (int i = 0; i < tSt.length; i++) { if (tSt[i] <= pos + 60) idx = i; else break; }
     boolean atEnd = cur < tEn.length && pos >= tEn[cur] - 40 && pos < tEn[cur] + 1500;
@@ -1211,8 +1285,7 @@ final class SurahScreen {
     pb2.setClickable(true);
     pb2.setOnClickListener(v -> {
       if (playing && playingIdx == cur0) { pause(); renderSheet(); return; }
-      cur = cur0;
-      singleOnly = true;
+      beginSingle(cur0);
       save();
       stop();
       play();
@@ -1320,52 +1393,120 @@ final class SurahScreen {
     ensureSheet();
     sheet.removeAllViews();
     sheet.addView(handleView());
+    // header: same height as the old title row; the search field sits beside the title inside it
     TextView t = Ui.tv(a, "اختر القارئ", 22, Ui.onBar(), true);
     t.setPadding(Ui.dp(20), Ui.dp(4), Ui.dp(20), Ui.dp(8));
-    sheet.addView(t);
-    Ui.MaxHScroll sv = new Ui.MaxHScroll(a);
+    t.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+    final int hh = t.getMeasuredHeight();
+    t.setPadding(Ui.dp(20), Ui.dp(4), Ui.dp(10), Ui.dp(8));
+    LinearLayout head = new LinearLayout(a);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+    head.addView(t, new LinearLayout.LayoutParams(-2, -1));
+    final android.widget.EditText et = new android.widget.EditText(a);
+    et.setHint("ابحث عن قارئ");
+    et.setHintTextColor(Ui.onBarSub());
+    et.setTextColor(Ui.onBar());
+    et.setTextSize(14);
+    et.setTypeface(t.getTypeface());
+    et.setSingleLine(true);
+    et.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+    et.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+    et.setPadding(Ui.dp(12), 0, Ui.dp(12), 0);
+    et.setBackground(Ui.rect(Ui.withAlpha(Ui.WHITE, 0.10f), 14, 0, 0));
+    LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(0, Math.max(Ui.dp(28), hh - Ui.dp(10)), 1f);
+    elp.setMarginEnd(Ui.dp(20));
+    elp.topMargin = Ui.dp(2);
+    head.addView(et, elp);
+    sheet.addView(head, new LinearLayout.LayoutParams(-1, hh));
+    // list: fixed to the old 5-row height, so the sheet keeps its size; the rows scroll inside it
+    final Ui.MaxHScroll sv = new Ui.MaxHScroll(a);
     sv.maxPx = sheetCap(Ui.dp(28 + 48 + 16) + bottomInset);
-    LinearLayout col = new LinearLayout(a);
+    final LinearLayout col = new LinearLayout(a);
     col.setOrientation(LinearLayout.VERTICAL);
     col.setPadding(Ui.dp(16), 0, Ui.dp(16), Ui.dp(16) + bottomInset);
-    String cur0 = a.store.reciter();
-    for (int i = 0; i < Api.RECITER_IDS.length; i++) {
-      final int which = i;
-      boolean on = Api.RECITER_IDS[i].equals(cur0);
-      LinearLayout r = new LinearLayout(a);
-      r.setGravity(Gravity.CENTER_VERTICAL);
-      r.setPadding(Ui.dp(16), 0, Ui.dp(14), 0);
-      r.setBackground(Ui.rect(on ? Ui.withAlpha(Ui.WHITE, 0.08f) : Color.TRANSPARENT, 14, on ? Ui.GOLD_LINE : 0, on ? 1 : 0));
-      TextView nm = Ui.tv(a, Api.RECITER_NAMES[i], 18, Ui.onBar(), on);
-      nm.setMaxLines(1);
-      nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
-      r.addView(nm, new LinearLayout.LayoutParams(0, -2, 1f));
-      if (on) r.addView(Ui.icon(a, R.drawable.ic_check, 24, Ui.GOLD), new LinearLayout.LayoutParams(Ui.dp(24), Ui.dp(24)));
-      else {
-        View rd = new View(a);
-        rd.setBackground(Ui.oval(Color.TRANSPARENT, Ui.onBarSub(), 2f));
-        r.addView(rd, new LinearLayout.LayoutParams(Ui.dp(22), Ui.dp(22)));
-      }
-      r.setClickable(true);
-      r.setOnClickListener(x -> {
-        a.store.setReciter(Api.RECITER_IDS[which]);
-        urls = null;
-        tSt = null;
-        tEn = null;
-        fullFailed = false;
-        boolean was = playing;
-        stop();
-        closeSheet();
-        updateBar();
-        if (was) play();
-      });
-      Ui.press(r);
-      LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, Ui.dp(52));
-      rp.topMargin = Ui.dp(2);
-      col.addView(r, rp);
-    }
     sv.addView(col);
-    sheet.addView(sv, new LinearLayout.LayoutParams(-1, -2));
+    sheet.addView(sv, new LinearLayout.LayoutParams(-1, Math.min(Ui.dp(5 * 54 + 16) + bottomInset, sv.maxPx)));
+    final boolean[] first = {true};
+    final Runnable[] fill = new Runnable[1];
+    fill[0] = () -> {
+      col.removeAllViews();
+      String q = et.getText().toString();
+      String cur0 = a.store.reciter();
+      int extra = Reciters.extra(a);
+      if (extra == 0) {
+        TextView nt = Ui.ui(a, Reciters.status.isEmpty() ? "جارٍ تحميل بقية القرّاء من mp3quran.net…" : "تعذّر تحميل قائمة القرّاء، تحقق من الاتصال", 13, Ui.onBarSub(), false);
+        nt.setPadding(Ui.dp(8), Ui.dp(6), Ui.dp(8), Ui.dp(6));
+        col.addView(nt);
+      }
+      int shown = 0, selAt = -1;
+      for (final Reciters.R rc : Reciters.list(a)) {
+        if (!Reciters.matches(rc, q)) continue;
+        boolean on = rc.id.equals(cur0);
+        if (on) selAt = shown;
+        shown++;
+        LinearLayout r = new LinearLayout(a);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(Ui.dp(16), 0, Ui.dp(14), 0);
+        r.setBackground(Ui.rect(on ? Ui.withAlpha(Ui.WHITE, 0.08f) : Color.TRANSPARENT, 14, on ? Ui.GOLD_LINE : 0, on ? 1 : 0));
+        TextView nm = Ui.tv(a, rc.name, 18, Ui.onBar(), on);
+        nm.setMaxLines(1);
+        nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        r.addView(nm, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (on) r.addView(Ui.icon(a, R.drawable.ic_check, 24, Ui.GOLD), new LinearLayout.LayoutParams(Ui.dp(24), Ui.dp(24)));
+        else {
+          View rd = new View(a);
+          rd.setBackground(Ui.oval(Color.TRANSPARENT, Ui.onBarSub(), 2f));
+          r.addView(rd, new LinearLayout.LayoutParams(Ui.dp(22), Ui.dp(22)));
+        }
+        r.setClickable(true);
+        r.setOnClickListener(x -> {
+          a.store.setReciter(rc.id);
+          urls = null;
+          tSt = null;
+          tEn = null;
+          noTiming = false;
+          fullFailed = false;
+          boolean was = playing;
+          stop();
+          hideKb(et);
+          closeSheet();
+          updateBar();
+          if (was) play();
+        });
+        Ui.press(r);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, Ui.dp(52));
+        rp.topMargin = Ui.dp(2);
+        col.addView(r, rp);
+      }
+      if (shown == 0 && extra > 0) {
+        TextView nt = Ui.ui(a, "لا نتائج", 14, Ui.onBarSub(), false);
+        nt.setGravity(Gravity.CENTER);
+        nt.setPadding(0, Ui.dp(16), 0, 0);
+        col.addView(nt);
+      }
+      if (first[0] && selAt > 0) {
+        final int y = selAt * Ui.dp(54);
+        sv.post(() -> sv.scrollTo(0, y));
+      }
+      first[0] = false;
+    };
+    fill[0].run();
+    et.addTextChangedListener(new android.text.TextWatcher() {
+      public void beforeTextChanged(CharSequence s, int st, int c, int af) { }
+      public void onTextChanged(CharSequence s, int st, int b, int c) { }
+      public void afterTextChanged(android.text.Editable e) { sv.scrollTo(0, 0); fill[0].run(); }
+    });
+    et.setOnEditorActionListener((v, id, ev) -> { hideKb(et); return true; });
+    if (Reciters.stale(a)) {
+      a.io.execute(() -> {
+        Reciters.refresh(a);
+        a.ui.post(() -> { if (!destroyed && sheetKind == 1 && col.isAttachedToWindow()) fill[0].run(); });
+      });
+    }
+  }
+
+  void hideKb(View v) {
+    try { ((android.view.inputmethod.InputMethodManager) a.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(v.getWindowToken(), 0); } catch (Exception ignored) { }
   }
 
   void destroy() {

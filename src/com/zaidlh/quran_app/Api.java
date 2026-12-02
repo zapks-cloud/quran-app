@@ -24,11 +24,13 @@ final class Api {
   private final Map<String, int[][]> timings = new HashMap<>();
 
   /** Ayah start/end in ms inside the full-surah file: {starts[], ends[]}, index 0 = ayah 1. Throws unless every ayah has a valid, increasing time. */
-  synchronized int[][] timing(int n, int ri, int count) throws Exception {
-    String key = n + "/" + ri;
+  synchronized int[][] timing(int n, int ri, int count) throws Exception { return timingRead(n, FULL_READ[ri], count); }
+
+  synchronized int[][] timingRead(int n, int read, int count) throws Exception {
+    String key = n + "/" + read;
     int[][] c = timings.get(key);
     if (c != null) return c;
-    JSONArray a = new JSONArray(httpGet("https://www.mp3quran.net/api/v3/ayat_timing?surah=" + n + "&read=" + FULL_READ[ri]));
+    JSONArray a = new JSONArray(httpGet("https://www.mp3quran.net/api/v3/ayat_timing?surah=" + n + "&read=" + read));
     int[] st = new int[count], en = new int[count];
     java.util.Arrays.fill(st, -1);
     for (int i = 0; i < a.length(); i++) {

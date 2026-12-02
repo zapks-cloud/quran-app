@@ -98,7 +98,10 @@ public final class PlaybackService extends Service {
   void skipSurah(final int d) {
     final SurahScreen s = SurahScreen.live;
     if (s == null) return;
-    final int nx = d > 0 ? (s.n >= 114 ? 1 : s.n + 1) : (s.n <= 1 ? 114 : s.n - 1);
+    Reciters.R rc = Reciters.get(s.a, s.a.store.reciter());
+    int nx0 = s.n;
+    for (int k = 0; k < 114; k++) { nx0 = d > 0 ? (nx0 >= 114 ? 1 : nx0 + 1) : (nx0 <= 1 ? 114 : nx0 - 1); if (rc.has[nx0]) break; }
+    final int nx = nx0;
     keepUntil = System.currentTimeMillis() + 4000;
     NLog.add(this, "playback skip surah " + s.n + " -> " + nx);
     s.a.ui.post(() -> s.a.openSurah(nx, 1, true));
@@ -130,8 +133,8 @@ public final class PlaybackService extends Service {
     boolean playing = s.playing;
     String title = "سورة " + Surahs.NAMES[s.n - 1];
     String sub = s.ayahs == null ? "" : "الآية " + Arabic.toAr(s.cur + 1) + " من " + Arabic.toAr(s.ayahs.length);
-    int ri = Math.max(0, java.util.Arrays.asList(Api.RECITER_IDS).indexOf(s.a.store.reciter()));
-    String reciter = Api.RECITER_NAMES[ri];
+    if (s.full && s.tSt == null) sub = "السورة كاملة";
+    String reciter = Reciters.name(this, s.a.store.reciter());
     int pos = 0, dur = 0;
     try { if (s.mp != null && s.mpReady) { pos = s.mp.getCurrentPosition(); dur = s.mp.getDuration(); } } catch (Exception ignored) { }
     int total = s.ayahs == null ? 0 : s.ayahs.length;
@@ -139,10 +142,13 @@ public final class PlaybackService extends Service {
     int prog = total > 0 ? (int) (1000f * (s.cur + within) / total) : 0;
     if (s.full && dur > 0) prog = (int) (1000f * pos / dur);
     try {
-    String mkey = title + "|" + sub + "|" + reciter + "|" + dur;
+    int durMeta = dur;
+    if (durMeta <= 0 && s.full && s.tEn != null && s.tEn.length > 0) durMeta = s.tEn[s.tEn.length - 1]; // estimate until the player is prepared, so the tile has a duration from the first state
+    lastDurMeta = durMeta; lastPos = pos; lastPlayingState = playing;
+    String mkey = title + "|" + sub + "|" + reciter + "|" + durMeta;
     if (!mkey.equals(lastMeta)) { lastMeta = mkey;
     session.setMetadata(new MediaMetadata.Builder()
-        .putLong(MediaMetadata.METADATA_KEY_DURATION, dur > 0 ? dur : -1)
+        .putLong(MediaMetadata.METADATA_KEY_DURATION, durMeta > 0 ? durMeta : -1)
         .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, NotifArt.appIcon(this))
         .putBitmap(MediaMetadata.METADATA_KEY_ART, NotifArt.appIcon(this))
         .putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, NotifArt.appIconSmall(this))
@@ -202,6 +208,8 @@ public final class PlaybackService extends Service {
   boolean lastPlaying;
   String lastMsg = "";
   String lastMeta = "";
+  static int lastDurMeta, lastPos;
+  static boolean lastPlayingState;
 
   void logOnce(String m) { if (!m.equals(lastMsg)) { lastMsg = m; NLog.add(this, m); } }
 

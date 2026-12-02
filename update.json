@@ -1,8 +1,8 @@
 {
-  "versionCode": 26,
-  "versionName": "2.6.0",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.6.0/quran-app-2.6.0.apk",
-  "sha256": "69ebae4c4b471b8567623e408ce5e08f835cd453b868d40b2182f711cfb919ad",
-  "notes": "تلاوة السورة كاملة في ملف واحد من mp3quran.net مع تظليل الآية، وشريط التقدم والوقت للسورة كاملة، ويعود لآية بآية عند التعذّر. خيار في الإعدادات.",
+  "versionCode": 27,
+  "versionName": "2.6.1",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.6.1/quran-app-2.6.1.apk",
+  "sha256": "1d519c5a4211a1b6cb7479a681039cd354e107b6e8208cd87b2f552985800589",
+  "notes": "كل قرّاء mp3quran.net (أكثر من ٢٤٠) مع بحث داخل قائمة القرّاء، وتشغيل الآية الواحدة بلا إشعار ولا تغيير في المشغّل السفلي، وفحص تحديثات أوثق في الخلفية مع سجل تشخيص وخيارات البطارية.",
   "force": false
 }

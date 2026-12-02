@@ -16,6 +16,7 @@ public final class UpdateJob extends JobService {
   static void schedule(Context c) {
     armAlarm(c, bgMs(c));
     fgRestart(c);
+    KeepService.sync(c);
     try {
       JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
       js.cancel(7001);
@@ -23,11 +24,12 @@ public final class UpdateJob extends JobService {
       JobInfo pend = js.getPendingJob(JOB_ID);
       if (pend != null && pend.getIntervalMillis() == bgMs(c)) return;
       if (pend != null) js.cancel(JOB_ID);
-      js.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(c, UpdateJob.class))
+      int rc = js.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(c, UpdateJob.class))
           .setPeriodic(bgMs(c))
           .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
           .setPersisted(true).build());
-    } catch (Exception ignored) { }
+      NLog.add(c, "update job scheduled every " + bgMs(c) / 60000 + " min, result=" + (rc == JobScheduler.RESULT_SUCCESS ? "SUCCESS" : "FAILURE"));
+    } catch (Exception e) { NLog.add(c, "update job schedule EXCEPTION " + e); }
   }
 
   /** Background interval: Android's JobScheduler floor is 15 min, so the "1 min" choice runs every 15 min in the background. */
@@ -47,7 +49,7 @@ public final class UpdateJob extends JobService {
     final long every = new Store(c).updMin() * 60L * 1000;
     fgTick = new Runnable() { @Override public void run() {
       if (!(fgApp || fgSvc)) return;
-      new Thread(() -> check(c, true)).start();
+      new Thread(() -> { BgRuns.mark(c, "app"); check(c, true); }).start();
       FG.postDelayed(this, every);
     } };
     FG.postDelayed(fgTick, 5000);
@@ -57,6 +59,13 @@ public final class UpdateJob extends JobService {
 
   /** Fetches update.json and posts the notification once per new version. Call off the main thread. */
   static void check(Context c) { check(c, false); }
+
+  /** One background check, with its source (job / alarm / boot / service / app) recorded for the diagnostics screen. */
+  static void run(Context c, String src) {
+    BgRuns.mark(c, src);
+    NLog.add(c, "bg check run: " + src);
+    check(c, false);
+  }
 
   static void check(Context c, boolean quiet) {
     try {
@@ -77,8 +86,14 @@ public final class UpdateJob extends JobService {
       android.app.AlarmManager am = (android.app.AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
       android.app.PendingIntent pi = android.app.PendingIntent.getBroadcast(c, 79, new android.content.Intent(A_CHECK).setComponent(new ComponentName(c, NotifReceiver.class)).putExtra("id", "update"), android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
       if (!new Store(c).updOn()) { am.cancel(pi); return; }
-      am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + delayMs, pi);
-    } catch (Exception ignored) { }
+      long at = System.currentTimeMillis() + delayMs;
+      String kind = "inexact";
+      try {
+        if (android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) { am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi); kind = "exact"; }
+        else am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi);
+      } catch (SecurityException se) { am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi); }
+      c.getSharedPreferences("bgruns", Context.MODE_PRIVATE).edit().putString("alarm_kind", kind).putLong("alarm_at", at).apply();
+    } catch (Exception e) { NLog.add(c, "update alarm arm EXCEPTION " + e); }
   }
 
   static int installedCode(Context c) {
@@ -86,9 +101,8 @@ public final class UpdateJob extends JobService {
   }
 
   @Override public boolean onStartJob(final JobParameters p) {
-    NLog.add(this, "update job started");
     new Thread(() -> {
-      check(this);
+      run(this, "job");
       jobFinished(p, false);
     }).start();
     return true;

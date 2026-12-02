@@ -91,6 +91,8 @@ final class Store {
   // ---- v2.5 update notification ----
   boolean updOn() { return p.getBoolean("upd_notif_on", true); }
   void setUpdOn(boolean v) { p.edit().putBoolean("upd_notif_on", v).apply(); }
+  boolean keepSvc() { return p.getBoolean("keep_svc", false); }
+  void setKeepSvc(boolean v) { p.edit().putBoolean("keep_svc", v).apply(); }
   boolean fullAudio() { return p.getBoolean("full_audio", true); }
   void setFullAudio(boolean v) { p.edit().putBoolean("full_audio", v).apply(); }
   int updMin() { return p.getInt("upd_every_min", 15); }

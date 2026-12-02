@@ -1,8 +1,8 @@
 {
-  "versionCode": 28,
-  "versionName": "2.6.2",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.6.2/quran-app-2.6.2.apk",
-  "sha256": "78af95eab6eea67394c59516e56c7dfbb506587cb00df7aecee9c238faa6a1ef",
-  "notes": "تمييز تقريبي للآية المقروءة للقرّاء الذين لا تتوفر لهم توقيتات، وقائمة قرّاء بنمط الأكورديون مع عدد القرّاء وأيقونة توقيت دقيق/تقريبي، وإصلاح حجم حقل البحث.",
+  "versionCode": 29,
+  "versionName": "2.6.3",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.6.3/quran-app-2.6.3.apk",
+  "sha256": "d040138139f31ff68f1b8e1f954161520cd2466a7abe09eb2aaa2e37d4c31dc0",
+  "notes": "زر لتكبير قائمة القرّاء أو سحب المقبض للأعلى، وفتح رواية واحدة في كل مرة (الأكورديون حصري)، وشريط ثابت واضح يشرح أيقونتي التوقيت الدقيق والتقديري.",
   "force": false
 }

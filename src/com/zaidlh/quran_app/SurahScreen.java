@@ -1190,6 +1190,9 @@ final class SurahScreen {
   View scrim;
   int sheetAyah = -1, sheetKind;
   String sheetText = "";
+  /** Optional drag-up-to-stretch hook for the reciter sheet; null on the tafsir sheet. */
+  interface SheetStretch { void by(float dy); void end(); }
+  SheetStretch sheetStretch;
 
   /** One fetch per surah and edition (the Api class keeps session + disk copies). */
   void loadTafsir(final String ed, final Runnable done) {
@@ -1222,9 +1225,13 @@ final class SurahScreen {
         if (sheet == null) return false;
         switch (e.getActionMasked()) {
           case android.view.MotionEvent.ACTION_DOWN: y0 = e.getRawY(); return true;
-          case android.view.MotionEvent.ACTION_MOVE: sheet.setTranslationY(Math.max(0f, e.getRawY() - y0)); return true;
+          case android.view.MotionEvent.ACTION_MOVE:
+            float dy = e.getRawY() - y0;
+            if (dy < 0 && sheetStretch != null) { sheetStretch.by(dy); y0 = e.getRawY(); return true; }
+            sheet.setTranslationY(Math.max(0f, dy)); return true;
           case android.view.MotionEvent.ACTION_UP:
           case android.view.MotionEvent.ACTION_CANCEL:
+            if (sheetStretch != null) sheetStretch.end();
             if (sheet.getTranslationY() > Ui.dp(100)) closeSheet();
             else sheet.animate().translationY(0f).setDuration(160).start();
             return true;
@@ -1242,6 +1249,7 @@ final class SurahScreen {
     sheet = null;
     scrim = null;
     sheetAyah = -1;
+    sheetStretch = null;
     sh.animate().translationY(sh.getHeight()).setDuration(180).withEndAction(() -> body.removeView(sh)).start();
     sc.animate().alpha(0f).setDuration(180).withEndAction(() -> body.removeView(sc)).start();
     return true;
@@ -1288,6 +1296,7 @@ final class SurahScreen {
 
   void renderSheet() {
     if (sheet == null || sheetAyah < 0 || sheetKind != 0) return;
+    sheetStretch = null;
     final String ed = a.store.tafsirEd();
     final String[] tf = tafsirLocal.get(ed);
     sheet.removeAllViews();
@@ -1460,17 +1469,64 @@ final class SurahScreen {
     et.setBackground(Ui.rect(Ui.withAlpha(Ui.WHITE, 0.10f), 14, 0, 0));
     int eh = Math.min(Ui.dp(32), Math.max(Ui.dp(24), hh - Ui.dp(12)));
     LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(0, eh, 1f);
-    elp.setMarginEnd(Ui.dp(20));
+    elp.setMarginEnd(Ui.dp(8));
     head.addView(et, elp);
+    final FrameLayout exp = Ui.roundButton(a, R.drawable.ic_up, Ui.onBarSub(), Ui.withAlpha(Ui.WHITE, 0.10f), 30);
+    exp.setContentDescription("تكبير القائمة");
+    LinearLayout.LayoutParams xlp = new LinearLayout.LayoutParams(Ui.dp(30), Ui.dp(30));
+    xlp.setMarginEnd(Ui.dp(20));
+    head.addView(exp, xlp);
     sheet.addView(head, new LinearLayout.LayoutParams(-1, hh));
+    // pinned legend strip: what the two timing icons mean, always visible
+    LinearLayout lg = new LinearLayout(a);
+    lg.setGravity(Gravity.CENTER_VERTICAL);
+    lg.setPadding(Ui.dp(12), 0, Ui.dp(12), 0);
+    lg.setBackground(Ui.rect(Ui.withAlpha(Ui.WHITE, 0.10f), 12, 0, 0));
+    lg.addView(Ui.icon(a, R.drawable.ic_exact, 16, Ui.GOLD), new LinearLayout.LayoutParams(Ui.dp(16), Ui.dp(16)));
+    TextView l1 = Ui.ui(a, "توقيت دقيق للآيات", 13, Ui.onBar(), false);
+    l1.setPadding(Ui.dp(6), 0, Ui.dp(16), 0);
+    lg.addView(l1);
+    lg.addView(Ui.icon(a, R.drawable.ic_clock, 16, Ui.onBarSub()), new LinearLayout.LayoutParams(Ui.dp(16), Ui.dp(16)));
+    TextView l2 = Ui.ui(a, "توقيت تقديري", 13, Ui.onBar(), false);
+    l2.setPadding(Ui.dp(6), 0, 0, 0);
+    lg.addView(l2);
+    LinearLayout.LayoutParams lgp = new LinearLayout.LayoutParams(-1, Ui.dp(32));
+    lgp.setMargins(Ui.dp(20), Ui.dp(2), Ui.dp(20), Ui.dp(6));
+    sheet.addView(lg, lgp);
     // list: fixed to the old 5-row height, so the sheet keeps its size; the rows scroll inside it
     final Ui.MaxHScroll sv = new Ui.MaxHScroll(a);
-    sv.maxPx = sheetCap(Ui.dp(28 + 48 + 16) + bottomInset);
+    final int legH = Ui.dp(40);
+    final int collH = Math.min(Ui.dp(5 * 54 + 16) + bottomInset - legH, sheetCap(Ui.dp(28 + 48 + 16) + legH + bottomInset));
+    final int expH = Math.max(collH, Math.round(body.getHeight() * 0.92f) - Ui.dp(28) - hh - legH);
+    sv.maxPx = expH;
     final LinearLayout col = new LinearLayout(a);
     col.setOrientation(LinearLayout.VERTICAL);
     col.setPadding(Ui.dp(16), 0, Ui.dp(16), Ui.dp(16) + bottomInset);
     sv.addView(col);
-    sheet.addView(sv, new LinearLayout.LayoutParams(-1, Math.min(Ui.dp(5 * 54 + 16) + bottomInset, sv.maxPx)));
+    final int[] listH = {collH};
+    final boolean[] big = {false};
+    sheet.addView(sv, new LinearLayout.LayoutParams(-1, collH));
+    final Runnable syncExpIcon = () -> ((android.widget.ImageView) exp.getChildAt(0)).setImageResource(big[0] ? R.drawable.ic_down : R.drawable.ic_up);
+    exp.setOnClickListener(v -> {
+      big[0] = !big[0];
+      syncExpIcon.run();
+      animSheetListH(sv, big[0] ? expH : collH);
+      listH[0] = big[0] ? expH : collH;
+    });
+    sheetStretch = new SheetStretch() {
+      public void by(float dy) {
+        listH[0] = Math.max(collH, Math.min(expH, Math.round(listH[0] - dy)));
+        sv.getLayoutParams().height = listH[0];
+        sv.requestLayout();
+      }
+      public void end() {
+        if (listH[0] == collH || listH[0] == expH) return;
+        big[0] = listH[0] - collH > (expH - collH) / 2;
+        syncExpIcon.run();
+        animSheetListH(sv, big[0] ? expH : collH);
+        listH[0] = big[0] ? expH : collH;
+      }
+    };
     final boolean[] first = {true};
     final Runnable[] fill = new Runnable[1];
     final java.util.Set<String> open = new java.util.HashSet<>();
@@ -1486,19 +1542,6 @@ final class SurahScreen {
         TextView nt = Ui.ui(a, Reciters.status.isEmpty() ? "جارٍ تحميل بقية القرّاء من mp3quran.net…" : "تعذّر تحميل قائمة القرّاء، تحقق من الاتصال", 13, Ui.onBarSub(), false);
         nt.setPadding(Ui.dp(8), Ui.dp(6), Ui.dp(8), Ui.dp(6));
         col.addView(nt);
-      } else {
-        LinearLayout lg = new LinearLayout(a);
-        lg.setGravity(Gravity.CENTER_VERTICAL);
-        lg.setPadding(Ui.dp(8), Ui.dp(4), Ui.dp(8), Ui.dp(4));
-        lg.addView(Ui.icon(a, R.drawable.ic_exact, 16, Ui.GOLD), new LinearLayout.LayoutParams(Ui.dp(16), Ui.dp(16)));
-        TextView l1 = Ui.ui(a, "توقيت دقيق للآيات", 12, Ui.onBarSub(), false);
-        l1.setPadding(Ui.dp(6), 0, Ui.dp(16), 0);
-        lg.addView(l1);
-        lg.addView(Ui.icon(a, R.drawable.ic_clock, 16, Ui.onBarSub()), new LinearLayout.LayoutParams(Ui.dp(16), Ui.dp(16)));
-        TextView l2 = Ui.ui(a, "توقيت تقريبي", 12, Ui.onBarSub(), false);
-        l2.setPadding(Ui.dp(6), 0, 0, 0);
-        lg.addView(l2);
-        col.addView(lg);
       }
       View selView = null;
       int shown = 0;
@@ -1515,7 +1558,7 @@ final class SurahScreen {
           final boolean isOpen = searching || open.contains(gname);
           boolean anyExact = g.get(0).exact();
           box.addView(recRow(gname, selIn, anyExact, selIn ? 1 : (isOpen ? 3 : 2), 0, false, v -> {
-            if (!open.remove(gname)) open.add(gname);
+            if (!open.remove(gname)) { open.clear(); open.add(gname); }
             final int y = sv.getScrollY();
             fill[0].run();
             sv.post(() -> sv.scrollTo(0, y));
@@ -1556,6 +1599,14 @@ final class SurahScreen {
         a.ui.post(() -> { if (!destroyed && sheetKind == 1 && col.isAttachedToWindow()) fill[0].run(); });
       });
     }
+  }
+
+  /** Animate the reciter list height between its collapsed and expanded sizes. */
+  void animSheetListH(final View sv, int to) {
+    android.animation.ValueAnimator va = android.animation.ValueAnimator.ofInt(sv.getLayoutParams().height, to);
+    va.setDuration(200);
+    va.addUpdateListener(v -> { sv.getLayoutParams().height = (Integer) v.getAnimatedValue(); sv.requestLayout(); });
+    va.start();
   }
 
   /** One row of the reciter sheet, same look as before. ind: 0 radio, 1 check, 2 chevron down, 3 chevron up. */

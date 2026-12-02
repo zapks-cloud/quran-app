@@ -73,6 +73,7 @@ public final class PlaybackService extends Service {
       @Override public void onStop() { SurahScreen s = SurahScreen.live; if (s != null && s.playing) s.toggle(); }
     });
     session.setActive(true);
+    UpdateJob.fgSvc(this, true);
   }
 
   @Override public int onStartCommand(Intent i, int flags, int id) {
@@ -130,64 +131,46 @@ public final class PlaybackService extends Service {
     Intent oi = new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
     PendingIntent open = PendingIntent.getActivity(this, 5, oi, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
-    RemoteViews big = new RemoteViews(getPackageName(), R.layout.notif_big);
-    NotifArt.fill(this, big, title);
-    big.setTextViewText(R.id.n_sub, "القارئ: " + reciter + "\n" + sub);
-    big.setProgressBar(R.id.n_bar, 1000, prog, false);
-    big.setTextViewText(R.id.n_t1, fmt(pos));
-    big.setTextViewText(R.id.n_t2, fmt(dur));
-    big.setImageViewResource(R.id.n_play, playing ? R.drawable.ic_g_pause : R.drawable.ic_g_play);
-    big.setOnClickPendingIntent(R.id.n_prev, act("PREV", 1));
-    big.setOnClickPendingIntent(R.id.n_play, act("PP", 2));
-    big.setOnClickPendingIntent(R.id.n_next, act("NEXT", 3));
     Intent mi = new Intent(this, MainActivity.class).putExtra("open", "player").setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-    big.setOnClickPendingIntent(R.id.n_mushaf, PendingIntent.getActivity(this, 6, mi, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-    RemoteViews small = new RemoteViews(getPackageName(), R.layout.notif_small);
-    small.setImageViewBitmap(R.id.n_art, NotifArt.art(this));
-    small.setTextViewText(R.id.n_title, title);
-    small.setTextViewText(R.id.n_sub, "القارئ: " + reciter);
-    small.setImageViewResource(R.id.n_play, playing ? R.drawable.ic_g_pause : R.drawable.ic_g_play);
-    small.setOnClickPendingIntent(R.id.n_play, act("PP", 2));
     b.setSmallIcon(R.drawable.ic_notif)
         .setContentTitle(title)
         .setContentText("القارئ: " + reciter + " · " + sub)
         .setColor(0xFF114232)
         .setLargeIcon(NotifArt.icon(this))
         .setVisibility(Notification.VISIBILITY_PUBLIC)
-        .setCategory(Notification.CATEGORY_SERVICE)
+        .setCategory(Notification.CATEGORY_TRANSPORT)
         .setOnlyAlertOnce(true)
         .setShowWhen(false)
         .setOngoing(playing)
         .setContentIntent(open)
-        .setCustomContentView(small)
-        .setCustomBigContentView(big)
-        .setStyle(new Notification.DecoratedCustomViewStyle());
+        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_prev), "السابقة", act("PREV", 1)).build())
+        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, playing ? R.drawable.ic_n_pause : R.drawable.ic_n_play), playing ? "إيقاف مؤقت" : "تشغيل", act("PP", 2)).build())
+        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_next), "التالية", act("NEXT", 3)).build())
+        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_book), "المصحف", PendingIntent.getActivity(this, 6, mi, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)).build())
+        .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2));
     if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_LOW);
     h.removeCallbacks(tick);
     if (playing) h.postDelayed(tick, 1000);
     curProg = prog; curPlaying = playing;
     Notification n = null;
     int stepUsed = -1;
-    try { if (minStep == 0) { n = b.build(); if (post(n, playing)) stepUsed = 0; } } catch (Throwable t) { logOnce("playback custom+decorated EXCEPTION " + t); }
-    if (stepUsed < 0 && minStep <= 1) {
-      try { b.setStyle(null); n = b.build(); if (post(n, playing)) stepUsed = 1; } catch (Throwable t) { logOnce("playback custom plain EXCEPTION " + t); }
-    }
+    try { if (minStep == 0) { n = b.build(); if (post(n, playing)) stepUsed = 0; else logOnce("playback MediaStyle post returned false"); } } catch (Throwable t) { logOnce("playback MediaStyle EXCEPTION " + t); }
     if (stepUsed < 0 && post(plain(title, "القارئ: " + reciter + " · " + sub, open), playing)) stepUsed = 2;
     if (stepUsed < 0) { logOnce("playback ALL steps failed"); shutdown(); return; }
     final int su = stepUsed;
     if (su != lastStep || playing != lastPlaying) {
       lastStep = su; lastPlaying = playing;
       final android.content.Context ac = getApplicationContext();
-      logOnce("playback posted via step " + su + " (0=decorated custom,1=plain custom,2=standard) playing=" + playing);
+      logOnce("playback posted via step " + su + " (0=MediaStyle,2=standard fallback) playing=" + playing);
       h.postDelayed(() -> {
         boolean act = Notifs.isActive((NotificationManager) ac.getSystemService(Context.NOTIFICATION_SERVICE), ID);
         NLog.add(ac, "playback active in shade = " + act);
-        if (!act && su < 2 && minStep <= su) { minStep = su + 1; lastStep = -2; refresh(); }
+        if (!act && su == 0) { logOnce("playback MediaStyle not in shade, falling back to standard"); minStep = 2; lastStep = -2; refresh(); }
       }, 1500);
     }
   }
 
-  int minStep = 2; // user request: playback is a plain standard notification (custom card kept for reminders only)
+  int minStep = 0; // MediaStyle first (user request), standard notification as automatic fallback
   int curProg;
   boolean curPlaying;
   int lastStep = -2;
@@ -233,6 +216,7 @@ public final class PlaybackService extends Service {
 
   @Override public void onDestroy() {
     inst = null;
+    UpdateJob.fgSvc(this, false);
     if (session != null) { session.setActive(false); session.release(); session = null; }
     super.onDestroy();
   }

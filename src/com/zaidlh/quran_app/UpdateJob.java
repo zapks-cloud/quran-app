@@ -14,33 +14,61 @@ public final class UpdateJob extends JobService {
 
   /** Arms (or cancels, when the setting is off) the daily check. Keeps an already pending job so its timer is not reset. */
   static void schedule(Context c) {
-    armAlarm(c, 6L * 60 * 60 * 1000);
+    armAlarm(c, bgMs(c));
+    fgRestart(c);
     try {
       JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
       js.cancel(7001);
       if (!new Store(c).updOn()) { js.cancel(JOB_ID); return; }
-      if (js.getPendingJob(JOB_ID) != null) return;
+      JobInfo pend = js.getPendingJob(JOB_ID);
+      if (pend != null && pend.getIntervalMillis() == bgMs(c)) return;
+      if (pend != null) js.cancel(JOB_ID);
       js.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(c, UpdateJob.class))
-          .setPeriodic(6L * 60 * 60 * 1000)
+          .setPeriodic(bgMs(c))
           .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
           .setPersisted(true).build());
     } catch (Exception ignored) { }
   }
 
+  /** Background interval: Android's JobScheduler floor is 15 min, so the "1 min" choice runs every 15 min in the background. */
+  static long bgMs(Context c) { return Math.max(15, new Store(c).updMin()) * 60L * 1000; }
+
+  // ---- foreground checks: every chosen interval (1 min possible) while the app is open or playback runs ----
+  static boolean fgApp, fgSvc;
+  static final android.os.Handler FG = new android.os.Handler(android.os.Looper.getMainLooper());
+  static Runnable fgTick;
+  static void fgApp(Context c, boolean on) { fgApp = on; fgRestart(c); }
+  static void fgSvc(Context c, boolean on) { fgSvc = on; fgRestart(c); }
+  static void fgRestart(final Context c0) {
+    final Context c = c0.getApplicationContext();
+    if (fgTick != null) FG.removeCallbacks(fgTick);
+    fgTick = null;
+    if (!(fgApp || fgSvc) || !new Store(c).updOn()) return;
+    final long every = new Store(c).updMin() * 60L * 1000;
+    fgTick = new Runnable() { @Override public void run() {
+      if (!(fgApp || fgSvc)) return;
+      new Thread(() -> check(c, true)).start();
+      FG.postDelayed(this, every);
+    } };
+    FG.postDelayed(fgTick, 5000);
+  }
+
   static final String A_CHECK = "com.zaidlh.quran_app.UPD_CHECK";
 
   /** Fetches update.json and posts the notification once per new version. Call off the main thread. */
-  static void check(Context c) {
+  static void check(Context c) { check(c, false); }
+
+  static void check(Context c, boolean quiet) {
     try {
       Store s = new Store(c);
-      if (!s.updOn()) { NLog.add(c, "update check skipped: toggle off"); return; }
+      if (!s.updOn()) { if (!quiet) NLog.add(c, "update check skipped: toggle off"); return; }
       JSONObject j = new JSONObject(Api.httpGet(MainActivity.UPDATE_URL));
       int vc = j.getInt("versionCode");
-      NLog.add(c, "update check: remote vc=" + vc + " installed=" + installedCode(c) + " notified=" + s.updNotified());
+      if (!quiet || vc > installedCode(c)) NLog.add(c, "update check: remote vc=" + vc + " installed=" + installedCode(c) + " notified=" + s.updNotified());
       if (vc > installedCode(c) && vc > s.updNotified() && j.getString("apkUrl").startsWith("https://")) {
         if (Notifs.postUpdate(c, j.optString("versionName", ""))) s.setUpdNotified(vc);
       }
-    } catch (Exception e) { NLog.add(c, "update check FAILED " + e); }
+    } catch (Exception e) { if (!quiet) NLog.add(c, "update check FAILED " + e); }
   }
 
   /** Second, independent path: an inexact alarm about every 6h (some OEMs delay JobScheduler). */

@@ -1122,6 +1122,9 @@ public class MainActivity extends Activity {
     else super.onBackPressed();
   }
 
+  @Override protected void onResume() { super.onResume(); UpdateJob.fgApp(this, true); }
+  @Override protected void onPause() { UpdateJob.fgApp(this, false); super.onPause(); }
+
   @Override protected void onDestroy() {
     if (surah != null) surah.destroy();
     super.onDestroy();

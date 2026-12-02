@@ -8,7 +8,7 @@ final class NotifReceiver extends BroadcastReceiver {
   @Override public void onReceive(Context c, Intent i) {
     String a = i.getAction(), id = i.getStringExtra("id");
     if (a == null || id == null) return;
-    if (a.equals(UpdateJob.A_CHECK)) { NLog.add(c, "update alarm fired"); final android.content.BroadcastReceiver.PendingResult pr = goAsync(); new Thread(() -> { UpdateJob.check(c); UpdateJob.armAlarm(c, 6L * 60 * 60 * 1000); pr.finish(); }).start(); return; }
+    if (a.equals(UpdateJob.A_CHECK)) { NLog.add(c, "update alarm fired"); final android.content.BroadcastReceiver.PendingResult pr = goAsync(); new Thread(() -> { UpdateJob.check(c); UpdateJob.armAlarm(c, UpdateJob.bgMs(c)); pr.finish(); }).start(); return; }
     if (a.equals(Notifs.A_LATER)) { ((android.app.NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(Notifs.UPD_ID); return; }
     if (a.equals(Notifs.A_FIRE)) { Notifs.post(c, id, false); Notifs.schedule(c, id); }
     else if (a.equals(Notifs.A_REPOST)) Notifs.post(c, id, false);

@@ -326,11 +326,28 @@ final class Screens {
         c.addView(t, tl);
       }
     }
-    c.addView(toggleRow(a, "إشعار التحديثات", "فحص مرة يومياً، وإشعار واحد لكل إصدار جديد", a.store.updOn(), on -> {
+    c.addView(toggleRow(a, "إشعار التحديثات", "فحص التحديثات تلقائياً، وإشعار واحد لكل إصدار جديد", a.store.updOn(), on -> {
       a.store.setUpdOn(on);
       if (on) a.askNotifications();
       UpdateJob.schedule(a);
     }, "إشعار التحديثات"));
+    final int[] mins = {1, 15, 60, 360};
+    final String[] mlab = {"كل دقيقة", "كل ١٥ دقيقة", "كل ساعة", "كل ٦ ساعات"};
+    int cur = a.store.updMin(), ci = 1;
+    for (int i = 0; i < mins.length; i++) if (mins[i] == cur) ci = i;
+    final TextView every = Ui.button(a, "تكرار فحص التحديث: " + mlab[ci], Ui.chip(), Ui.text());
+    every.setTextSize(14);
+    every.setOnClickListener(v -> {
+      Runnable[] acts = new Runnable[mins.length];
+      for (int i = 0; i < mins.length; i++) { final int k = i; acts[i] = () -> { a.store.setUpdMin(mins[k]); UpdateJob.schedule(a); every.setText("تكرار فحص التحديث: " + mlab[k]); }; }
+      Ui.menu(a, "تكرار فحص التحديث", mlab, acts);
+    });
+    LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(-1, -2);
+    el.topMargin = Ui.dp(8);
+    c.addView(every, el);
+    TextView en = Ui.tv(a, "الفحص كل دقيقة يعمل فقط أثناء فتح التطبيق أو تشغيل التلاوة. في الخلفية يحدّده أندرويد بحد أدنى ١٥ دقيقة.", 12, Ui.sub(), false);
+    en.setPadding(0, Ui.dp(6), 0, 0);
+    c.addView(en);
     TextView test = Ui.button(a, "جرّب إشعاراً الآن", Ui.chip(), Ui.text());
     test.setTextSize(14);
     test.setOnClickListener(v -> {

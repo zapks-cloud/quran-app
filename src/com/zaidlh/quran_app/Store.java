@@ -91,6 +91,8 @@ final class Store {
   // ---- v2.5 update notification ----
   boolean updOn() { return p.getBoolean("upd_notif_on", true); }
   void setUpdOn(boolean v) { p.edit().putBoolean("upd_notif_on", v).apply(); }
+  int updMin() { return p.getInt("upd_every_min", 15); }
+  void setUpdMin(int m) { p.edit().putInt("upd_every_min", m).apply(); }
   int updNotified() { return p.getInt("upd_notified_vc", 0); }
   void setUpdNotified(int vc) { p.edit().putInt("upd_notified_vc", vc).apply(); }
 

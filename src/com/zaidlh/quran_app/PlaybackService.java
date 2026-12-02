@@ -132,7 +132,7 @@ public final class PlaybackService extends Service {
         .setContentTitle(title)
         .setContentText("القارئ: " + reciter + " · " + sub)
         .setColor(0xFF114232)
-        .setLargeIcon(NotifArt.art(this))
+        .setLargeIcon(NotifArt.icon(this))
         .setVisibility(Notification.VISIBILITY_PUBLIC)
         .setCategory(Notification.CATEGORY_SERVICE)
         .setOnlyAlertOnce(true)
@@ -143,9 +143,27 @@ public final class PlaybackService extends Service {
         .setCustomBigContentView(big)
         .setStyle(new Notification.DecoratedCustomViewStyle());
     if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_LOW);
-    Notification n = b.build();
     h.removeCallbacks(tick);
     if (playing) h.postDelayed(tick, 1000);
+    Notification n;
+    try { n = b.build(); } catch (Throwable e) { n = plain(title, sub + " · " + reciter, open); }
+    if (!post(n, playing)) {
+      // the system rejected the custom card (size/inflation): fall back to a plain notification
+      if (!post(plain(title, sub + " · " + reciter, open), playing)) shutdown();
+    }
+  }
+
+  Notification plain(String title, String text, PendingIntent open) {
+    Notification.Builder f = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
+    f.setSmallIcon(R.drawable.ic_notif).setContentTitle(title).setContentText(text).setColor(0xFF114232)
+        .setOnlyAlertOnce(true).setShowWhen(false).setContentIntent(open)
+        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_prev), "السابقة", act("PREV", 1)).build())
+        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_pause), "تشغيل/إيقاف", act("PP", 2)).build())
+        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_next), "التالية", act("NEXT", 3)).build());
+    return f.build();
+  }
+
+  boolean post(Notification n, boolean playing) {
     try {
       if (playing) {
         if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
@@ -154,8 +172,9 @@ public final class PlaybackService extends Service {
         stopForeground(false);
         ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(ID, n);
       }
-    } catch (Exception e) {
-      shutdown();
+      return true;
+    } catch (Throwable e) {
+      return false;
     }
   }
 

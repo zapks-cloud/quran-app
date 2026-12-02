@@ -165,7 +165,7 @@ final class Notifs {
         .setStyle(new Notification.DecoratedCustomViewStyle())
         .setCustomContentView(small)
         .setCustomBigContentView(big)
-        .setLargeIcon(NotifArt.art(c))
+        .setLargeIcon(NotifArt.icon(c))
         .setColor(0xFF114232)
         .setCategory(Notification.CATEGORY_REMINDER)
         .setAutoCancel(true)
@@ -174,10 +174,24 @@ final class Notifs {
         .addAction(0, "بعد " + Screens.arDigits(snoozeMinutes(id) + "") + " د", bc(c, A_SNOOZE, id, 4))
         .addAction(0, "تم", bc(c, A_DONE, id, 3));
     if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_DEFAULT);
-    nm.notify(1000 + index(id), b.build());
+    safeNotify(c, nm, 1000 + index(id), b, channelOf(id), title, text, open(c, id));
   }
 
   static final int UPD_ID = 3001;
+
+  /** Posts the custom card; if the system rejects it (size, inflation), posts a plain standard notification so something always appears. */
+  static void safeNotify(Context c, NotificationManager nm, int id, Notification.Builder b, String channel, String title, String text, PendingIntent tap) {
+    try {
+      nm.notify(id, b.build());
+      return;
+    } catch (Throwable ignored) { }
+    try {
+      Notification.Builder f = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, channel) : new Notification.Builder(c);
+      f.setSmallIcon(R.drawable.ic_notif).setContentTitle(title).setContentText(text)
+          .setStyle(new Notification.BigTextStyle().bigText(text)).setColor(0xFF114232).setAutoCancel(true).setContentIntent(tap);
+      nm.notify(id, f.build());
+    } catch (Throwable ignored) { }
+  }
 
   /** "A new version is available" card. Returns true when it was posted. */
   static boolean postUpdate(Context c, String vn) {
@@ -206,13 +220,13 @@ final class Notifs {
     b.setSmallIcon(R.drawable.ic_notif).setContentTitle(title).setContentText(text)
         .setStyle(new Notification.DecoratedCustomViewStyle())
         .setCustomContentView(small).setCustomBigContentView(big)
-        .setLargeIcon(NotifArt.art(c)).setColor(0xFF114232)
+        .setLargeIcon(NotifArt.icon(c)).setColor(0xFF114232)
         .setCategory(Notification.CATEGORY_RECOMMENDATION)
         .setAutoCancel(true).setContentIntent(open)
         .addAction(0, "تحديث الآن", open)
         .addAction(0, "لاحقاً", later);
     if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_DEFAULT);
-    nm.notify(UPD_ID, b.build());
+    safeNotify(c, nm, UPD_ID, b, "updates", title, text, open);
     return true;
   }
 }

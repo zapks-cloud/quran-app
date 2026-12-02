@@ -11,13 +11,19 @@ import android.widget.RemoteViews;
 /** Self-made artwork for the notification cards: mosque picture and gold calligraphic title. */
 final class NotifArt {
   static final int GOLD_LT = 0xFFF3DC8A;
-  static Bitmap art;
+  static Bitmap art, icon;
+
+  /** Tiny (80px) version for the large-icon slot: keeps the notification well under the binder size limit. */
+  static Bitmap icon(Context c) {
+    if (icon == null) icon = Bitmap.createScaledBitmap(art(c), 80, 80, true);
+    return icon;
+  }
   static Typeface amiri;
   static String titleKey;
   static Bitmap titleBmp;
 
   static Bitmap art(Context c) {
-    if (art == null) art = BitmapFactory.decodeResource(c.getResources(), R.drawable.notif_art);
+    if (art == null) { Bitmap b = BitmapFactory.decodeResource(c.getResources(), R.drawable.notif_art); art = Bitmap.createScaledBitmap(b, 176, 176, true); }
     return art;
   }
 
@@ -37,6 +43,7 @@ final class NotifArt {
     Canvas cv = new Canvas(b);
     p.setTextAlign(Paint.Align.RIGHT);
     cv.drawText(text, w - 8f, 92f, p);
+    if (b.getWidth() > 480) b = Bitmap.createScaledBitmap(b, 480, Math.max(1, b.getHeight() * 480 / b.getWidth()), true);
     titleKey = text;
     titleBmp = b;
     return b;

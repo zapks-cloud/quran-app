@@ -229,7 +229,7 @@ public class MainActivity extends Activity {
         if (j.getInt("versionCode") > versionCode && j.getString("apkUrl").startsWith("https://")) upd = j;
       } catch (Exception ignored) { }
       final JSONObject u = upd;
-      if (u != null) { store.setUpdNotified(u.optInt("versionCode", 0)); ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(Notifs.UPD_ID); }
+      if (u != null && store.updOn() && u.optInt("versionCode", 0) > store.updNotified()) { if (Notifs.postUpdate(this, u.optString("versionName", ""))) store.setUpdNotified(u.optInt("versionCode", 0)); }
       ui.post(() -> { pendingUpd = u; if (splashDone && u != null && surah == null && !updateShowing) showUpdate(u); });
     });
     // the splash lasts at most 1.5s, then fades into the app (or the update page)

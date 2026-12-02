@@ -1,8 +1,8 @@
 {
-  "versionCode": 21,
-  "versionName": "2.5.5",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.5.5/quran-app-2.5.5.apk",
-  "sha256": "573418a451ff1a95284c42c69e7af993ebbffc60f1e571392d4200bfd3f2d553",
-  "notes": "إشعار التشغيل صار بنمط الوسائط (MediaStyle) مع أزرار أيقونات وجلسة وسائط، مع رجوع تلقائي للإشعار العادي إن فشل. تكرار فحص التحديثات صار إعداداً (كل دقيقة أثناء فتح التطبيق أو التشغيل، أو كل ١٥ دقيقة أو ساعة أو ٦ ساعات في الخلفية).",
+  "versionCode": 22,
+  "versionName": "2.5.6",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.5.6/quran-app-2.5.6.apk",
+  "sha256": "4300a81e26400d0c260139d12a0ec17b78041a4edca893a57743a8dd5dc444fd",
+  "notes": "إصلاح شريط التقدم والوقت في إشعار الوسائط (الموضع والمدة والسرعة)، ودعم السحب على الشريط، وصورة أيقونة التطبيق بدل أيقونة النغمة.",
   "force": false
 }

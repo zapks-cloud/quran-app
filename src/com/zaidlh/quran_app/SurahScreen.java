@@ -881,6 +881,7 @@ final class SurahScreen {
         m.start();
         applySpeed(m);
         updateBar();
+        syncMedia();
       });
       mp.setOnCompletionListener(m -> {
         if (repeatMode > 0 && (repeatMode == 3 || repeatDone < (repeatMode == 1 ? 1 : 3))) {

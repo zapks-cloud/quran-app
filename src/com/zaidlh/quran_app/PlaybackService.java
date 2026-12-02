@@ -70,6 +70,7 @@ public final class PlaybackService extends Service {
       @Override public void onPause() { SurahScreen s = SurahScreen.live; if (s != null && s.playing) s.toggle(); }
       @Override public void onSkipToNext() { SurahScreen s = SurahScreen.live; if (s != null) s.step(1); }
       @Override public void onSkipToPrevious() { SurahScreen s = SurahScreen.live; if (s != null) s.step(-1); }
+      @Override public void onSeekTo(long pos) { SurahScreen s = SurahScreen.live; if (s != null && s.mp != null && s.mpReady) { try { s.mp.seekTo((int) pos); } catch (Exception ignored) { } refresh(); } }
       @Override public void onStop() { SurahScreen s = SurahScreen.live; if (s != null && s.playing) s.toggle(); }
     });
     session.setActive(true);
@@ -120,14 +121,19 @@ public final class PlaybackService extends Service {
     int total = s.ayahs == null ? 0 : s.ayahs.length;
     float within = dur > 0 ? Math.min(1f, (float) pos / dur) : 0f;
     int prog = total > 0 ? (int) (1000f * (s.cur + within) / total) : 0;
+    String mkey = title + "|" + sub + "|" + reciter + "|" + dur;
+    if (!mkey.equals(lastMeta)) { lastMeta = mkey;
     session.setMetadata(new MediaMetadata.Builder()
         .putLong(MediaMetadata.METADATA_KEY_DURATION, dur > 0 ? dur : -1)
+        .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, NotifArt.appIcon(this))
+        .putBitmap(MediaMetadata.METADATA_KEY_ART, NotifArt.appIcon(this))
+        .putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, NotifArt.appIconSmall(this))
         .putString(MediaMetadata.METADATA_KEY_TITLE, title + " · " + sub)
         .putString(MediaMetadata.METADATA_KEY_ARTIST, reciter)
-        .putString(MediaMetadata.METADATA_KEY_ALBUM, "القرآن الكريم").build());
+        .putString(MediaMetadata.METADATA_KEY_ALBUM, "القرآن الكريم").build()); }
     session.setPlaybackState(new PlaybackState.Builder()
-        .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_STOP)
-        .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, pos, 1f).build());
+        .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_STOP | PlaybackState.ACTION_SEEK_TO)
+        .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, pos, playing ? Math.max(0.1f, s.speed) : 0f, android.os.SystemClock.elapsedRealtime()).build());
     Intent oi = new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
     PendingIntent open = PendingIntent.getActivity(this, 5, oi, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
@@ -136,7 +142,7 @@ public final class PlaybackService extends Service {
         .setContentTitle(title)
         .setContentText("القارئ: " + reciter + " · " + sub)
         .setColor(0xFF114232)
-        .setLargeIcon(NotifArt.icon(this))
+        .setLargeIcon(NotifArt.appIconSmall(this))
         .setVisibility(Notification.VISIBILITY_PUBLIC)
         .setCategory(Notification.CATEGORY_TRANSPORT)
         .setOnlyAlertOnce(true)
@@ -176,6 +182,7 @@ public final class PlaybackService extends Service {
   int lastStep = -2;
   boolean lastPlaying;
   String lastMsg = "";
+  String lastMeta = "";
 
   void logOnce(String m) { if (!m.equals(lastMsg)) { lastMsg = m; NLog.add(this, m); } }
 

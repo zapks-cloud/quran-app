@@ -18,6 +18,17 @@ final class NotifArt {
     if (icon == null) icon = Bitmap.createScaledBitmap(art(c), 80, 80, true);
     return icon;
   }
+  static Bitmap appIcon;
+  /** The app's launcher icon at 320px: album art for the media session and the large icon (128px copy). */
+  static Bitmap appIcon(Context c) {
+    if (appIcon == null) { Bitmap b = BitmapFactory.decodeResource(c.getResources(), R.mipmap.ic_launcher); appIcon = Bitmap.createScaledBitmap(b, 320, 320, true); }
+    return appIcon;
+  }
+  static Bitmap appIconSmall;
+  static Bitmap appIconSmall(Context c) {
+    if (appIconSmall == null) appIconSmall = Bitmap.createScaledBitmap(appIcon(c), 128, 128, true);
+    return appIconSmall;
+  }
   static Typeface amiri;
   static String titleKey;
   static Bitmap titleBmp;

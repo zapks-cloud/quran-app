@@ -1,0 +1,5 @@
+android/out/
+*.apk
+*.p12
+*.jks
+*.keystore

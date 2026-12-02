@@ -98,6 +98,9 @@ final class SurahScreen {
     list.setClipToPadding(false);
     list.setBackgroundColor(Ui.bg());
     list.setVisibility(View.GONE);
+    footer = new View(a);
+    footer.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, Ui.dp(160)));
+    list.addFooterView(footer, null, false);
     body.addView(list, new FrameLayout.LayoutParams(-1, -1));
 
     LinearLayout ld = new LinearLayout(a);
@@ -301,13 +304,23 @@ final class SurahScreen {
   int bottomInset;
 
   /** List bottom padding = height of the fully expanded player, even while it is collapsed. */
+  View footer;
+  int maxExpandedH = 0;
+
   void updateListPad() {
+    if (footer == null || fullBox == null || player == null) return;
     int w = body.getWidth() > 0 ? body.getWidth() : a.getResources().getDisplayMetrics().widthPixels;
     fullBox.measure(View.MeasureSpec.makeMeasureSpec(w - Ui.dp(32), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
     int expanded = fullBox.getMeasuredHeight() + Ui.dp(10) + Ui.dp(18) + bottomInset;
-    int h = Math.max(expanded, player.getHeight());
-    int pad = h + Ui.dp(8);
-    if (list.getPaddingBottom() != pad) list.setPadding(0, 0, 0, pad);
+    if (!collapsed && player.getHeight() > maxExpandedH) maxExpandedH = player.getHeight();
+    int h = Math.max(Math.max(expanded, maxExpandedH), player.getHeight());
+    int pad = h + Ui.dp(24);
+    android.view.ViewGroup.LayoutParams lp = footer.getLayoutParams();
+    if (lp.height != pad) {
+      lp.height = pad;
+      footer.setLayoutParams(lp);
+      list.requestLayout();
+    }
   }
 
   int playingIdx = -1;
@@ -322,6 +335,7 @@ final class SurahScreen {
     fullBox.setVisibility(c ? View.GONE : View.VISIBLE);
     miniRow.setVisibility(c ? View.VISIBLE : View.GONE);
     updateBar();
+    player.post(this::updateListPad);
   }
 
   void updateBar() {
@@ -482,6 +496,7 @@ final class SurahScreen {
       }
     };
     list.setAdapter(adapter);
+    list.post(this::updateListPad);
     final int pos = cur + (basmala ? 1 : 0);
     if (cur > 0) {
       list.setSelection(pos);

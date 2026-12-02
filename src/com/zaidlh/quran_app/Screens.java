@@ -66,15 +66,23 @@ final class Screens {
     row.addView(lbl, new LinearLayout.LayoutParams(0, -2, 1f));
     final Switch sw = new Switch(a);
     sw.setChecked(Ui.dark);
-    int on = Ui.accent();
-    int offThumb = Ui.dark ? 0xFFEAF5F0 : 0xFFFFFFFF;
-    int offTrack = Ui.dark ? 0xFF1F3A31 : 0xFFDDF3EC;
-    android.content.res.ColorStateList thumb = new android.content.res.ColorStateList(
-        new int[][] {{android.R.attr.state_checked}, {}}, new int[] {Ui.dark ? 0xFF0D1A17 : 0xFFFFFFFF, offThumb});
-    android.content.res.ColorStateList track = new android.content.res.ColorStateList(
-        new int[][] {{android.R.attr.state_checked}, {}}, new int[] {on, offTrack});
-    sw.setThumbTintList(thumb);
-    sw.setTrackTintList(track);
+    int thumbOn = Ui.dark ? 0xFF3FBF8F : 0xFFFFFFFF;
+    int thumbOff = Ui.dark ? 0xFF5A7A70 : 0xFFFFFFFF;
+    int trackOn = Ui.dark ? Ui.withAlpha(0xFF3FBF8F, 0.55f) : Ui.accent();
+    int trackOff = Ui.dark ? Ui.withAlpha(0xFF5A7A70, 0.55f) : 0xFFDDF3EC;
+    sw.setThumbTintList(new android.content.res.ColorStateList(
+        new int[][] {{android.R.attr.state_checked}, {}}, new int[] {thumbOn, thumbOff}));
+    sw.setTrackTintList(new android.content.res.ColorStateList(
+        new int[][] {{android.R.attr.state_checked}, {}}, new int[] {trackOn, trackOff}));
+    if (Ui.dark) {
+      // clear border separating the switch from the card background
+      android.graphics.drawable.GradientDrawable outline = new android.graphics.drawable.GradientDrawable();
+      outline.setColor(Color.TRANSPARENT);
+      outline.setCornerRadius(Ui.dp(20));
+      outline.setStroke(Ui.dp(1), 0xFF5A7A70);
+      sw.setBackground(outline);
+      sw.setPadding(Ui.dp(6), 0, Ui.dp(6), 0);
+    }
     sw.setMinHeight(Ui.dp(48));
     sw.setMinWidth(Ui.dp(56));
     sw.setContentDescription("الوضع الليلي");
@@ -263,19 +271,21 @@ final class Screens {
       card.addView(ts, new LinearLayout.LayoutParams(-1, 0, 1f));
 
       // counter
-      final TextView counter = Ui.tv(a, "", 30, Ui.text(), true);
+      final TextView counter = Ui.tv(a, "", 28, Ui.dark ? 0xFF0D1A17 : Color.WHITE, true);
       counter.setGravity(Gravity.CENTER);
-      counter.setMinHeight(Ui.dp(56));
-      counter.setBackground(Ui.rect(cnt[openItem] >= target ? Ui.mintStrong() : Ui.mint(), 28, 0, 0));
-      counter.setText(Arabic.toAr(cnt[openItem]) + " / " + Arabic.toAr(target));
-      LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, Ui.dp(56));
+      counter.setIncludeFontPadding(false);
+      counter.setPadding(Ui.dp(16), Ui.dp(10), Ui.dp(16), Ui.dp(10));
+      counter.setMinHeight(Ui.dp(72));
+      counter.setBackground(Ui.rect((Ui.dark ? 0xFF3FBF8F : 0xFF0E6B55), 28, 0, 0));
+      counter.setText((cnt[openItem] >= target ? "✓ " : "") + Arabic.toAr(cnt[openItem]) + " / " + Arabic.toAr(target));
+      LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, Ui.dp(76));
       cl.topMargin = Ui.dp(12);
       card.addView(counter, cl);
       card.setClickable(true);
       card.setOnClickListener(v -> {
         if (cnt[openItem] < target) cnt[openItem]++;
-        counter.setText(Arabic.toAr(cnt[openItem]) + " / " + Arabic.toAr(target));
-        counter.setBackground(Ui.rect(cnt[openItem] >= target ? Ui.mintStrong() : Ui.mint(), 28, 0, 0));
+        counter.setText((cnt[openItem] >= target ? "✓ " : "") + Arabic.toAr(cnt[openItem]) + " / " + Arabic.toAr(target));
+        counter.setBackground(Ui.rect((Ui.dark ? 0xFF3FBF8F : 0xFF0E6B55), 28, 0, 0));
         v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
       });
       Ui.press(card);
@@ -290,9 +300,18 @@ final class Screens {
 
       LinearLayout row = new LinearLayout(a);
       row.setGravity(Gravity.CENTER);
-      TextView prev = Ui.button(a, "السابق", Ui.mint(), Ui.text());
-      TextView reset = Ui.button(a, "إعادة الضبط", Ui.mint(), Ui.text());
-      TextView next = Ui.button(a, "التالي", Ui.accent(), Ui.onAccent());
+      int bf = Ui.dark ? 0xFF3FBF8F : 0xFF0E6B55;
+      int bt = Ui.dark ? 0xFF0D1A17 : Color.WHITE;
+      TextView prev = Ui.button(a, "السابق", bf, bt);
+      TextView reset = Ui.button(a, "إعادة الضبط", bf, bt);
+      TextView next = Ui.button(a, "التالي", bf, bt);
+      for (TextView b : new TextView[] {prev, reset, next}) {
+        b.setIncludeFontPadding(false);
+        b.setSingleLine(true);
+        b.setTextSize(16);
+        b.setPadding(Ui.dp(8), Ui.dp(14), Ui.dp(8), Ui.dp(14));
+        b.setMinHeight(Ui.dp(56));
+      }
       prev.setAlpha(openItem == 0 ? 0.5f : 1f);
       next.setAlpha(openItem == n - 1 ? 0.5f : 1f);
       prev.setOnClickListener(v -> { if (openItem > 0) { openItem--; a.showShell(); } });
@@ -300,14 +319,16 @@ final class Screens {
       reset.setOnClickListener(v -> {
         cnt[openItem] = 0;
         counter.setText(Arabic.toAr(0) + " / " + Arabic.toAr(target));
-        counter.setBackground(Ui.rect(Ui.mint(), 28, 0, 0));
+        counter.setBackground(Ui.rect((Ui.dark ? 0xFF3FBF8F : 0xFF0E6B55), 28, 0, 0));
       });
-      LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, Ui.dp(52), 1f);
+      LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, Ui.dp(60), 1f);
       bl.setMargins(Ui.dp(4), 0, Ui.dp(4), 0);
       row.addView(prev, bl);
       row.addView(reset, bl);
       row.addView(next, bl);
-      col.addView(row, new LinearLayout.LayoutParams(-1, -2));
+      LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, -2);
+      rowLp.bottomMargin = Ui.dp(8);
+      col.addView(row, rowLp);
 
       a.shellContent.addView(col, new LinearLayout.LayoutParams(-1, 0, 1f));
     } catch (Exception e) {

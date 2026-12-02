@@ -125,25 +125,25 @@ public class MainActivity extends Activity {
     LinearLayout l = new LinearLayout(this);
     l.setOrientation(LinearLayout.VERTICAL);
     l.setGravity(Gravity.CENTER);
-    l.setBackgroundColor(Ui.primary());
+    l.setBackgroundColor(Ui.dark ? 0xFF0D1A17 : Ui.primary());
     l.setPadding(Ui.dp(28), Ui.dp(28), Ui.dp(28), Ui.dp(28));
-    TextView mark = Ui.tv(this, "↓", 52, Ui.DEEP, true);
+    TextView mark = Ui.tv(this, "↓", 52, Ui.dark ? 0xFF0D1A17 : Ui.DEEP, true);
     mark.setGravity(Gravity.CENTER);
-    mark.setBackground(Ui.rect(Ui.GOLD, 60, 0, 0));
+    mark.setBackground(Ui.rect(Ui.dark ? 0xFF3FBF8F : Ui.GOLD, 60, 0, 0));
     l.addView(mark, new LinearLayout.LayoutParams(Ui.dp(110), Ui.dp(110)));
-    TextView t = Ui.tv(this, "تحديث جديد متاح", 28, Ui.WHITE, true);
+    TextView t = Ui.tv(this, "تحديث جديد متاح", 28, Ui.dark ? 0xFFEAF5F0 : Ui.WHITE, true);
     t.setGravity(Gravity.CENTER);
     t.setPadding(0, Ui.dp(24), 0, Ui.dp(6));
     l.addView(t);
     String vn = info.optString("versionName", "");
-    TextView s = Ui.tv(this, vn.isEmpty() ? "يتوفر إصدار أحدث من التطبيق" : "الإصدار " + vn + " متاح" + (versionName.isEmpty() ? "" : " (إصدارك الحالي " + versionName + ")"), 16, Ui.withAlpha(Ui.WHITE, 0.92f), false);
+    TextView s = Ui.tv(this, vn.isEmpty() ? "يتوفر إصدار أحدث من التطبيق" : "الإصدار " + vn + " متاح" + (versionName.isEmpty() ? "" : " (إصدارك الحالي " + versionName + ")"), 16, Ui.dark ? 0xFF3FBF8F : Ui.withAlpha(Ui.WHITE, 0.92f), false);
     s.setGravity(Gravity.CENTER);
     l.addView(s);
     String notes = info.optString("notes", "");
     if (!notes.isEmpty()) {
-      TextView n = Ui.tv(this, notes, 15, Ui.WHITE, false);
+      TextView n = Ui.tv(this, notes, 15, Ui.dark ? Ui.withAlpha(Ui.WHITE, 0.80f) : Ui.WHITE, false);
       n.setGravity(Gravity.START);
-      n.setBackground(Ui.rect(Ui.withAlpha(Ui.WHITE, 0.14f), 14, 0, 0));
+      n.setBackground(Ui.dark ? Ui.rect(0xFF15251F, 14, Ui.withAlpha(0xFF3FBF8F, 0.20f), 1) : Ui.rect(Ui.withAlpha(Ui.WHITE, 0.14f), 14, 0, 0));
       n.setPadding(Ui.dp(16), Ui.dp(12), Ui.dp(16), Ui.dp(12));
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
       lp.topMargin = Ui.dp(20);
@@ -151,22 +151,24 @@ public class MainActivity extends Activity {
     }
     final ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
     pb.setMax(100);
-    pb.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.CHIP));
+    pb.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.dark ? 0xFF3FBF8F : Ui.CHIP));
     pb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Ui.withAlpha(Ui.WHITE, 0.25f)));
     pb.setVisibility(View.GONE);
     LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, Ui.dp(10));
     plp.topMargin = Ui.dp(24);
     l.addView(pb, plp);
-    final TextView msg = Ui.tv(this, "", 15, Ui.WHITE, false);
+    final TextView msg = Ui.tv(this, "", 15, Ui.dark ? 0xFFEAF5F0 : Ui.WHITE, false);
     msg.setGravity(Gravity.CENTER);
     msg.setPadding(0, Ui.dp(10), 0, 0);
     l.addView(msg);
-    final TextView btn = Ui.button(this, "تحديث الآن", Ui.CHIP, Ui.DEEP);
+    final TextView btn = Ui.dark ? Ui.button(this, "تحديث الآن", 0xFF3FBF8F, 0xFF0D1A17) : Ui.button(this, "تحديث الآن", Ui.CHIP, Ui.DEEP);
     LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
     blp.topMargin = Ui.dp(24);
     l.addView(btn, blp);
     if (!force) {
-      TextView later = Ui.tv(this, "لاحقاً", 16, Ui.withAlpha(Ui.WHITE, 0.92f), true);
+      TextView later = Ui.tv(this, "لاحقاً", 16, Ui.dark ? 0xFF3FBF8F : Ui.withAlpha(Ui.WHITE, 0.92f), true);
+      later.setMinHeight(Ui.dp(48));
+      later.setClickable(true);
       later.setGravity(Gravity.CENTER);
       later.setPadding(Ui.dp(16), Ui.dp(14), Ui.dp(16), Ui.dp(14));
       later.setOnClickListener(v -> { updateShowing = false; showShell(); });
@@ -206,6 +208,7 @@ public class MainActivity extends Activity {
       });
     });
     set(l);
+    if (Ui.dark) { getWindow().setStatusBarColor(0xFF0D1A17); getWindow().setNavigationBarColor(0xFF0D1A17); host.setBackgroundColor(0xFF0D1A17); }
   }
 
   interface Prog { void on(int pct); }

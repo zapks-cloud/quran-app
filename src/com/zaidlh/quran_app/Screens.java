@@ -256,6 +256,39 @@ final class Screens {
     return arDigits(h12 + ":" + (m < 10 ? "0" : "") + m) + (h < 12 ? " ص" : " م");
   }
 
+  static void showNotifDiagnostics(final MainActivity a) {
+    StringBuilder sb = new StringBuilder();
+    android.app.NotificationManager nm = (android.app.NotificationManager) a.getSystemService(Context.NOTIFICATION_SERVICE);
+    sb.append("app: ").append(a.versionName).append(" (").append(a.versionCode).append(")\n");
+    sb.append("android: ").append(android.os.Build.VERSION.SDK_INT).append("  ").append(android.os.Build.MANUFACTURER).append(" ").append(android.os.Build.MODEL).append("\n");
+    sb.append("areNotificationsEnabled: ").append(nm.areNotificationsEnabled()).append("\n");
+    if (android.os.Build.VERSION.SDK_INT >= 33) sb.append("POST_NOTIFICATIONS granted: ").append(a.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED).append("\n");
+    if (android.os.Build.VERSION.SDK_INT >= 26) {
+      sb.append("channels:\n");
+      for (android.app.NotificationChannel ch : nm.getNotificationChannels()) sb.append("  ").append(ch.getId()).append(" importance=").append(ch.getImportance()).append("\n");
+    }
+    sb.append("playback service running: ").append(PlaybackService.inst != null).append("   live surah: ").append(SurahScreen.live != null).append("\n");
+    sb.append("update toggle: ").append(a.store.updOn()).append("  last notified vc: ").append(a.store.updNotified()).append("\n");
+    sb.append("reminders on: ");
+    for (String id : Notifs.IDS) sb.append(id).append("=").append(a.store.nOn(id)).append(" ");
+    sb.append("\nactive in shade (ids): ");
+    try { for (android.service.notification.StatusBarNotification s : nm.getActiveNotifications()) sb.append(s.getId()).append(" "); } catch (Throwable t) { sb.append("error ").append(t); }
+    sb.append("\n\n--- log (last 30) ---\n").append(NLog.all(a));
+    android.widget.ScrollView sv = new android.widget.ScrollView(a);
+    TextView t = new TextView(a);
+    t.setText(sb.toString());
+    t.setTextSize(11);
+    t.setTypeface(android.graphics.Typeface.MONOSPACE);
+    t.setTextDirection(View.TEXT_DIRECTION_LTR);
+    t.setGravity(android.view.Gravity.START);
+    t.setPadding(Ui.dp(14), Ui.dp(10), Ui.dp(14), Ui.dp(10));
+    t.setTextColor(Ui.dark ? 0xFFD2E7DD : 0xFF1A2E26);
+    sv.addView(t);
+    int theme = Ui.dark ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert;
+    new android.app.AlertDialog.Builder(a, theme).setTitle("تشخيص الإشعارات").setView(sv).setPositiveButton("إغلاق", null)
+        .setNeutralButton("تحديث", (dd, w) -> showNotifDiagnostics(a)).show();
+  }
+
   static LinearLayout remindersCard(final MainActivity a) {
     LinearLayout c = card(a, "التذكيرات");
     boolean enabled = a.notifsOn();
@@ -303,7 +336,8 @@ final class Screens {
     test.setOnClickListener(v -> {
       if (a.notifsOn()) {
         Notifs.post(a, "morning", true);
-        Ui.toast(a, "أُرسل إشعار تجريبي");
+        a.ui.postDelayed(() -> Notifs.postPlainTest(a), 3000);
+        Ui.toast(a, "أُرسل إشعار تجريبي، وبعد ٣ ثوانٍ إشعار عادي. افتح «تشخيص الإشعارات» لرؤية النتيجة");
       } else {
         Ui.toast(a, "الإشعارات غير مفعّلة، فعّلها أولاً");
         a.askNotifications();
@@ -312,6 +346,12 @@ final class Screens {
     LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(-1, -2);
     xl.topMargin = Ui.dp(8);
     c.addView(test, xl);
+    TextView diag = Ui.button(a, "تشخيص الإشعارات", Ui.chip(), Ui.text());
+    diag.setTextSize(14);
+    diag.setOnClickListener(v -> showNotifDiagnostics(a));
+    LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, -2);
+    dl.topMargin = Ui.dp(8);
+    c.addView(diag, dl);
     TextView note = Ui.ui(a, "تعمل التذكيرات في أوقات ثابتة تختارها، وقد يتأخر النظام بضع دقائق لتوفير البطارية.", 12, Ui.sub(), false);
     note.setPadding(0, Ui.dp(8), 0, 0);
     c.addView(note);

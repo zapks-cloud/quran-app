@@ -32,13 +32,14 @@ public final class UpdateJob extends JobService {
   static void check(Context c) {
     try {
       Store s = new Store(c);
-      if (!s.updOn()) return;
+      if (!s.updOn()) { NLog.add(c, "update check skipped: toggle off"); return; }
       JSONObject j = new JSONObject(Api.httpGet(MainActivity.UPDATE_URL));
       int vc = j.getInt("versionCode");
+      NLog.add(c, "update check: remote vc=" + vc + " installed=" + installedCode(c) + " notified=" + s.updNotified());
       if (vc > installedCode(c) && vc > s.updNotified() && j.getString("apkUrl").startsWith("https://")) {
         if (Notifs.postUpdate(c, j.optString("versionName", ""))) s.setUpdNotified(vc);
       }
-    } catch (Exception ignored) { }
+    } catch (Exception e) { NLog.add(c, "update check FAILED " + e); }
   }
 
   /** Second, independent path: an inexact alarm about every 24h (some OEMs delay JobScheduler). */
@@ -56,6 +57,7 @@ public final class UpdateJob extends JobService {
   }
 
   @Override public boolean onStartJob(final JobParameters p) {
+    NLog.add(this, "update job started");
     new Thread(() -> {
       check(this);
       jobFinished(p, false);

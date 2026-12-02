@@ -145,13 +145,34 @@ public final class PlaybackService extends Service {
     if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_LOW);
     h.removeCallbacks(tick);
     if (playing) h.postDelayed(tick, 1000);
-    Notification n;
-    try { n = b.build(); } catch (Throwable e) { n = plain(title, sub + " · " + reciter, open); }
-    if (!post(n, playing)) {
-      // the system rejected the custom card (size/inflation): fall back to a plain notification
-      if (!post(plain(title, sub + " · " + reciter, open), playing)) shutdown();
+    String key = "";
+    Notification n = null;
+    int stepUsed = -1;
+    try { if (minStep == 0) { n = b.build(); if (post(n, playing)) stepUsed = 0; } } catch (Throwable t) { logOnce("playback custom+decorated EXCEPTION " + t); }
+    if (stepUsed < 0 && minStep <= 1) {
+      try { b.setStyle(null); n = b.build(); if (post(n, playing)) stepUsed = 1; } catch (Throwable t) { logOnce("playback custom plain EXCEPTION " + t); }
+    }
+    if (stepUsed < 0 && post(plain(title, sub + " · " + reciter, open), playing)) stepUsed = 2;
+    if (stepUsed < 0) { logOnce("playback ALL steps failed"); shutdown(); return; }
+    final int su = stepUsed;
+    if (su != lastStep || playing != lastPlaying) {
+      lastStep = su; lastPlaying = playing;
+      final android.content.Context ac = getApplicationContext();
+      logOnce("playback posted via step " + su + " (0=decorated custom,1=plain custom,2=standard) playing=" + playing);
+      h.postDelayed(() -> {
+        boolean act = Notifs.isActive((NotificationManager) ac.getSystemService(Context.NOTIFICATION_SERVICE), ID);
+        NLog.add(ac, "playback active in shade = " + act);
+        if (!act && su < 2 && minStep <= su) { minStep = su + 1; lastStep = -2; refresh(); }
+      }, 1500);
     }
   }
+
+  int minStep = 0;
+  int lastStep = -2;
+  boolean lastPlaying;
+  String lastMsg = "";
+
+  void logOnce(String m) { if (!m.equals(lastMsg)) { lastMsg = m; NLog.add(this, m); } }
 
   Notification plain(String title, String text, PendingIntent open) {
     Notification.Builder f = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);

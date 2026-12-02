@@ -80,6 +80,7 @@ public class MainActivity extends Activity {
     Notifs.channels(this);
     Notifs.scheduleAll(this);
     UpdateJob.schedule(this);
+    NLog.add(this, "app start v" + versionName + " notifsEnabled=" + notifsOn());
     pendingOpen = getIntent().getStringExtra("open");
     showSplash();
   }

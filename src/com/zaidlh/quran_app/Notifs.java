@@ -111,7 +111,8 @@ final class Notifs {
     Arabic.latin = s.latin();
     if (!force && (!s.nOn(id) || s.nDone(id))) return;
     NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
-    if (!nm.areNotificationsEnabled()) return;
+    if (!nm.areNotificationsEnabled()) { NLog.add(c, "reminder:" + id + " skipped: notifications disabled in system"); return; }
+    NLog.add(c, "reminder:" + id + " posting (force=" + force + ")");
     String title, text, openLabel;
     int pTotal = 0, pDone = 0;
     if (id.equals("morning") || id.equals("evening")) {
@@ -174,29 +175,69 @@ final class Notifs {
         .addAction(0, "بعد " + Screens.arDigits(snoozeMinutes(id) + "") + " د", bc(c, A_SNOOZE, id, 4))
         .addAction(0, "تم", bc(c, A_DONE, id, 3));
     if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_DEFAULT);
-    safeNotify(c, nm, 1000 + index(id), b, channelOf(id), title, text, open(c, id));
+    safeNotify(c, nm, 1000 + index(id), b, channelOf(id), title, text, open(c, id), "reminder:" + id);
   }
 
   static final int UPD_ID = 3001;
 
-  /** Posts the custom card; if the system rejects it (size, inflation), posts a plain standard notification so something always appears. */
-  static void safeNotify(Context c, NotificationManager nm, int id, Notification.Builder b, String channel, String title, String text, PendingIntent tap) {
+  static boolean isActive(NotificationManager nm, int id) {
     try {
-      nm.notify(id, b.build());
+      for (android.service.notification.StatusBarNotification sbn : nm.getActiveNotifications()) if (sbn.getId() == id) return true;
+    } catch (Throwable ignored) { }
+    return false;
+  }
+
+  /** Fallback chain: 0 = custom card + decorated style, 1 = custom card without a style, 2 = standard notification. Every step is logged. */
+  static void safeNotify(Context c, NotificationManager nm, int id, Notification.Builder b, String channel, String title, String text, PendingIntent tap, String tag) {
+    chain(c.getApplicationContext(), nm, id, b, channel, title, text, tap, tag, 0);
+  }
+
+  static void chain(Context c, NotificationManager nm, int id, Notification.Builder b, String channel, String title, String text, PendingIntent tap, String tag, int step) {
+    String[] names = {"custom+decorated", "custom plain", "standard"};
+    try {
+      Notification n;
+      if (step == 0) n = b.build();
+      else if (step == 1) { b.setStyle(null); n = b.build(); }
+      else {
+        Notification.Builder f = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, channel) : new Notification.Builder(c);
+        f.setSmallIcon(R.drawable.ic_notif).setContentTitle(title).setContentText(text)
+            .setStyle(new Notification.BigTextStyle().bigText(text)).setColor(0xFF114232).setAutoCancel(true).setContentIntent(tap);
+        n = f.build();
+      }
+      nm.notify(id, n);
+      NLog.add(c, tag + " [" + names[step] + "] notify returned ok");
+    } catch (Throwable t) {
+      NLog.add(c, tag + " [" + names[step] + "] EXCEPTION " + t);
+      if (step < 2) chain(c, nm, id, b, channel, title, text, tap, tag, step + 1);
       return;
-    } catch (Throwable ignored) { }
+    }
+    final int st = step;
+    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+      boolean act = isActive(nm, id);
+      NLog.add(c, tag + " [" + names[st] + "] active in shade = " + act);
+      if (!act && st < 2) chain(c, nm, id, b, channel, title, text, tap, tag, st + 1);
+    }, 1500);
+  }
+
+  /** Test: a plain standard notification (no custom views at all). */
+  static void postPlainTest(Context c) {
+    NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+    channels(c);
+    String title = "اختبار: إشعار عادي", text = "إذا ظهر هذا الإشعار فالإشعارات تعمل في الجهاز";
+    Notification.Builder f = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, "adhkar") : new Notification.Builder(c);
+    f.setSmallIcon(R.drawable.ic_notif).setContentTitle(title).setContentText(text).setColor(0xFF114232).setAutoCancel(true);
     try {
-      Notification.Builder f = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, channel) : new Notification.Builder(c);
-      f.setSmallIcon(R.drawable.ic_notif).setContentTitle(title).setContentText(text)
-          .setStyle(new Notification.BigTextStyle().bigText(text)).setColor(0xFF114232).setAutoCancel(true).setContentIntent(tap);
-      nm.notify(id, f.build());
-    } catch (Throwable ignored) { }
+      nm.notify(3999, f.build());
+      NLog.add(c, "test plain [standard] notify returned ok");
+    } catch (Throwable t) { NLog.add(c, "test plain [standard] EXCEPTION " + t); return; }
+    final Context ac = c.getApplicationContext();
+    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> NLog.add(ac, "test plain active in shade = " + isActive(nm, 3999)), 1500);
   }
 
   /** "A new version is available" card. Returns true when it was posted. */
   static boolean postUpdate(Context c, String vn) {
     NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
-    if (!nm.areNotificationsEnabled()) return false;
+    if (!nm.areNotificationsEnabled()) { NLog.add(c, "update: skipped, notifications disabled"); return false; }
     channels(c);
     Arabic.latin = new Store(c).latin();
     String title = "تحديث جديد متاح";
@@ -226,7 +267,7 @@ final class Notifs {
         .addAction(0, "تحديث الآن", open)
         .addAction(0, "لاحقاً", later);
     if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_DEFAULT);
-    safeNotify(c, nm, UPD_ID, b, "updates", title, text, open);
+    safeNotify(c, nm, UPD_ID, b, "updates", title, text, open, "update");
     return true;
   }
 }

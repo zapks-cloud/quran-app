@@ -1,8 +1,8 @@
 {
-  "versionCode": 23,
-  "versionName": "2.5.7",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.5.7/quran-app-2.5.7.apk",
-  "sha256": "38b588023e106eabc75a807e4530051e0b48c5b69a501b02ab299638d9ae63b8",
-  "notes": "أزرار التالي والسابق في إشعار الوسائط تنتقل الآن إلى السورة التالية أو السابقة وتبدأها من الآية ١ (بعد سورة ١١٤ تعود إلى ١ وقبل ١ تذهب إلى ١١٤).",
+  "versionCode": 24,
+  "versionName": "2.5.8",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.5.8/quran-app-2.5.8.apk",
+  "sha256": "900984028311b80cf61a2b97b4358ba6b1f9f626dfdeba6856035c1c66bd8547",
+  "notes": "إصلاح: إشعار الوسائط يبقى بنمط الوسائط بعد الانتقال بين السور (الخدمة وجلسة الوسائط لا تُغلقان أثناء الانتقال).",
   "force": false
 }

@@ -46,7 +46,7 @@ public final class PlaybackService extends Service {
   static void sync(Context c) {
     SurahScreen s = SurahScreen.live;
     boolean want = s != null && s.wantNotification();
-    if (inst != null) { inst.refresh(); return; }
+    if (inst != null && !inst.dead) { inst.refresh(); return; }
     NLog.add(c, "playback sync: service not running, want=" + want);
     if (!want) return;
     try {
@@ -56,7 +56,11 @@ public final class PlaybackService extends Service {
     } catch (Throwable t) { NLog.add(c, "playback startForegroundService EXCEPTION " + t); }
   }
 
+  static long keepUntil;
+  boolean dead;
+
   static void stopIfIdle() {
+    if (System.currentTimeMillis() < keepUntil) return; // a surah skip is in progress: keep the service and session alive
     if (inst != null && SurahScreen.live == null) inst.shutdown();
   }
 
@@ -95,6 +99,7 @@ public final class PlaybackService extends Service {
     final SurahScreen s = SurahScreen.live;
     if (s == null) return;
     final int nx = d > 0 ? (s.n >= 114 ? 1 : s.n + 1) : (s.n <= 1 ? 114 : s.n - 1);
+    keepUntil = System.currentTimeMillis() + 4000;
     NLog.add(this, "playback skip surah " + s.n + " -> " + nx);
     s.a.ui.post(() -> s.a.openSurah(nx, 1, true));
   }
@@ -107,6 +112,7 @@ public final class PlaybackService extends Service {
   void refresh() {
     try { refresh0(); } catch (Throwable t) {
       logOnce("playback refresh EXCEPTION " + t);
+      if (dead || session == null) return;
       try {
         SurahScreen s = SurahScreen.live;
         String title = s == null ? "القرآن الكريم" : "سورة " + Surahs.NAMES[s.n - 1];
@@ -117,8 +123,9 @@ public final class PlaybackService extends Service {
   }
 
   void refresh0() {
+    if (session == null || dead) throw new IllegalStateException("service/session already stopped");
     SurahScreen s = SurahScreen.live;
-    if (s == null || !s.wantNotification()) { shutdown(); return; }
+    if (s == null || !s.wantNotification()) { if (System.currentTimeMillis() < keepUntil) return; shutdown(); return; }
     Arabic.latin = s.a.store.latin();
     boolean playing = s.playing;
     String title = "سورة " + Surahs.NAMES[s.n - 1];
@@ -224,6 +231,7 @@ public final class PlaybackService extends Service {
   }
 
   void shutdown() {
+    dead = true;
     h.removeCallbacks(tick);
     try { stopForeground(true); } catch (Exception ignored) { }
     ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).cancel(ID);
@@ -231,7 +239,8 @@ public final class PlaybackService extends Service {
   }
 
   @Override public void onDestroy() {
-    inst = null;
+    dead = true;
+    if (inst == this) inst = null;
     UpdateJob.fgSvc(this, false);
     if (session != null) { session.setActive(false); session.release(); session = null; }
     super.onDestroy();

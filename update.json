@@ -1,8 +1,8 @@
 {
-  "versionCode": 10,
-  "versionName": "2.1.1",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.1.1/quran-app-2.1.1.apk",
-  "sha256": "cef213455a2b1196d721c528e4190e7425200aa180dbae7660479b7fd722d704",
-  "notes": "إصلاح ورقة التفسير السفلية: تظهر فوق شريط التشغيل دون تداخل، وأزرار النسخ والإغلاق بحجم مريح، ومقبض سحب للإغلاق، وسطر مصدر أنظف.",
+  "versionCode": 11,
+  "versionName": "2.1.2",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.1.2/quran-app-2.1.2.apk",
+  "sha256": "9a2d98ae1aa8272cf427b596672c5bac29caecb7a2d88554d9ae5c5c1a12c428",
+  "notes": "أزرار «تشغيل» و«تفسير» في بطاقات الآيات أصغر وأرتب، على الجانب الأيسر من البطاقة.",
   "force": false
 }

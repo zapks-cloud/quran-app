@@ -420,6 +420,33 @@ final class SurahScreen {
     body.addView(box, 1, new FrameLayout.LayoutParams(-1, -1));
   }
 
+  /** 36dp-high button with a 44dp touch area (transparent margin), icon 16dp + 6dp gap + 13sp medium text. */
+  View actionBtn(int icon, String label, int fill, int fg, int iconColor, int stroke, String desc, final Runnable click) {
+    LinearLayout in = new LinearLayout(a);
+    in.setGravity(Gravity.CENTER);
+    in.setBackground(Ui.rect(fill, 18, stroke, stroke == 0 ? 0 : 1));
+    in.setPadding(Ui.dp(12), 0, Ui.dp(12), 0);
+    in.setMinimumWidth(Ui.dp(96));
+    in.addView(Ui.icon(a, icon, 16, iconColor), new LinearLayout.LayoutParams(Ui.dp(16), Ui.dp(16)));
+    TextView tx = Ui.ui(a, label, 13, fg, false);
+    tx.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+    tx.setIncludeFontPadding(false);
+    tx.setPadding(Ui.dp(6), 0, 0, 0);
+    in.addView(tx);
+    FrameLayout w = new FrameLayout(a);
+    w.addView(in, new FrameLayout.LayoutParams(-2, Ui.dp(36), Gravity.CENTER));
+    w.setPadding(Ui.dp(4), Ui.dp(4), Ui.dp(4), Ui.dp(4));
+    w.setMinimumHeight(Ui.dp(44));
+    w.setClickable(true);
+    if (desc != null) w.setContentDescription(desc);
+    w.setOnClickListener(v -> click.run());
+    Ui.press(w);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, Ui.dp(44));
+    return wrapParams(w, lp);
+  }
+
+  static View wrapParams(View v, LinearLayout.LayoutParams lp) { v.setLayoutParams(lp); return v; }
+
   View card(int k) {
     final boolean sel = k == cur;
     final boolean nowPlaying = playing && k == playingIdx;
@@ -442,44 +469,21 @@ final class SurahScreen {
     num.setBackground(Ui.oval(Ui.medallion(), Ui.GOLD_LINE, 1f));
     top.addView(num, new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40)));
     top.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
-    LinearLayout tb = new LinearLayout(a);
-    tb.setGravity(Gravity.CENTER);
-    tb.setBackground(Ui.rect(Ui.chip(), 24, Ui.cardBorder(), 1));
-    tb.setPadding(Ui.dp(12), 0, Ui.dp(14), 0);
-    tb.addView(Ui.icon(a, R.drawable.ic_book, 20, Ui.goldText()));
-    TextView tbt = Ui.ui(a, "تفسير", 14, Ui.text(), true);
-    tbt.setPadding(Ui.dp(6), 0, 0, 0);
-    tb.addView(tbt);
-    tb.setContentDescription("تفسير الآية " + (k + 1));
-    tb.setClickable(true);
     final int tk = k;
-    tb.setOnClickListener(x -> openSheet(tk));
-    Ui.press(tb);
-    LinearLayout.LayoutParams tbl = new LinearLayout.LayoutParams(-2, Ui.dp(44));
-    tbl.setMarginEnd(Ui.dp(8));
-    top.addView(tb, tbl);
-    LinearLayout pb = new LinearLayout(a);
-    pb.setGravity(Gravity.CENTER);
-    pb.setBackground(Ui.rect(nowPlaying ? Ui.PRIMARY : Ui.chip(), 24, nowPlaying ? 0 : Ui.cardBorder(), 1));
-    pb.setPadding(Ui.dp(14), 0, Ui.dp(16), 0);
-    int pfg = nowPlaying ? Ui.ON_PRIMARY : Ui.text();
-    pb.addView(Ui.icon(a, nowPlaying ? R.drawable.ic_pause : R.drawable.ic_play, 24, pfg));
-    TextView pt = Ui.ui(a, nowPlaying ? "إيقاف" : "تشغيل", 14, pfg, true);
-    pt.setGravity(Gravity.CENTER);
-    pt.setPadding(Ui.dp(6), 0, 0, 0);
-    pb.addView(pt);
-    pb.setClickable(true);
     final int kk = k;
-    pb.setOnClickListener(x -> {
-      if (playing && playingIdx == kk) { pause(); return; }
-      cur = kk;
-      singleOnly = true;
-      save();
-      stop();
-      play();
-    });
-    Ui.press(pb);
-    top.addView(pb, new LinearLayout.LayoutParams(Ui.dp(112), Ui.dp(44)));
+    // Tafsir button (emerald, translucent) and play button, 36dp visible, 44dp touch, 8dp apart
+    top.addView(actionBtn(R.drawable.ic_book, "تفسير", Ui.withAlpha(Ui.EMERALD, 0.85f), Ui.onBar(), Ui.GOLD,
+        Ui.withAlpha(Ui.GOLD_LINE, 0.30f), "تفسير الآية " + (k + 1), () -> openSheet(tk)));
+    top.addView(actionBtn(nowPlaying ? R.drawable.ic_pause : R.drawable.ic_play, nowPlaying ? "إيقاف" : "تشغيل",
+        nowPlaying ? Ui.withAlpha(Ui.GOLD, 0.85f) : Ui.chip(), nowPlaying ? Ui.ON_GOLD : Ui.text(), nowPlaying ? Ui.ON_GOLD : Ui.text(),
+        nowPlaying ? 0 : Ui.cardBorder(), null, () -> {
+          if (playing && playingIdx == kk) { pause(); return; }
+          cur = kk;
+          singleOnly = true;
+          save();
+          stop();
+          play();
+        }));
     c.addView(top);
     TextView v = Ui.tv(a, ayahs[k], Ui.FONT_SP[a.store.fontLevel()], Ui.ayahText(), false);
     v.setGravity(Gravity.START);
@@ -498,7 +502,7 @@ final class SurahScreen {
       }
     }, 0, sp.length(), android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE);
     v.setText(sp);
-    v.setPadding(0, Ui.dp(12), 0, 0);
+    v.setPadding(0, Ui.dp(8), 0, 0);
     c.addView(v);
     if (a.store.showTafsir()) {
       String[] tf = tafsirData(a.store.tafsirEd());

@@ -134,14 +134,14 @@ public final class PlaybackService extends Service {
         .setColor(0xFF114232)
         .setLargeIcon(NotifArt.art(this))
         .setVisibility(Notification.VISIBILITY_PUBLIC)
-        .setCategory(Notification.CATEGORY_TRANSPORT)
+        .setCategory(Notification.CATEGORY_SERVICE)
         .setOnlyAlertOnce(true)
         .setShowWhen(false)
         .setOngoing(playing)
         .setContentIntent(open)
         .setCustomContentView(small)
         .setCustomBigContentView(big)
-        .setStyle(new Notification.DecoratedMediaCustomViewStyle().setMediaSession(session.getSessionToken()));
+        .setStyle(new Notification.DecoratedCustomViewStyle());
     if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_LOW);
     Notification n = b.build();
     h.removeCallbacks(tick);

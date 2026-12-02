@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch: # manual build check; does not publish a release
 
 permissions:
   contents: write
@@ -52,7 +53,7 @@ jobs:
       - name: Collect artifacts
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/quran-app-${GITHUB_REF_NAME}.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/quran-app-${GITHUB_REF_NAME//\//-}.apk"
           if [ -f build/app/outputs/bundle/release/app-release.aab ]; then
             cp build/app/outputs/bundle/release/app-release.aab "dist/quran-app-${GITHUB_REF_NAME}.aab"
           fi
@@ -87,6 +88,7 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: [android, ios]
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

@@ -113,7 +113,7 @@ final class SurahScreen {
   void build() {
     LinearLayout head = new LinearLayout(a);
     head.setOrientation(LinearLayout.VERTICAL);
-    head.setBackgroundColor(Ui.bar());
+    head.setBackgroundColor(Ui.barSolid());
     head.setElevation(Ui.dp(4));
     head.setPadding(Ui.dp(16), Ui.dp(8), Ui.dp(16), Ui.dp(10));
     LinearLayout hr = new LinearLayout(a);

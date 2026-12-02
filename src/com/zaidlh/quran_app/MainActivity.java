@@ -501,7 +501,7 @@ public class MainActivity extends Activity {
   LinearLayout header(String title, boolean home) {
     LinearLayout h = new LinearLayout(this);
     h.setGravity(Gravity.CENTER_VERTICAL);
-    if (home && !searching) h.setBackground(Ui.artBg(this, Ui.bar(), false, true, 0.20f)); else h.setBackgroundColor(Ui.bar());
+    h.setBackgroundColor(Ui.barSolid());
     h.setElevation(Ui.dp(4));
     h.setPadding(Ui.dp(16), Ui.dp(10), Ui.dp(16), Ui.dp(10));
     h.setMinimumHeight(Ui.dp(64));
@@ -562,7 +562,7 @@ public class MainActivity extends Activity {
   LinearLayout backHeader(String title, Runnable back) {
     LinearLayout h = new LinearLayout(this);
     h.setGravity(Gravity.CENTER_VERTICAL);
-    h.setBackgroundColor(Ui.bar());
+    h.setBackgroundColor(Ui.barSolid());
     h.setElevation(Ui.dp(4));
     h.setPadding(Ui.dp(16), Ui.dp(10), Ui.dp(16), Ui.dp(10));
     h.setMinimumHeight(Ui.dp(64));

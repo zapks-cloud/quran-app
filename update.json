@@ -1,8 +1,8 @@
 {
-  "versionCode": 17,
-  "versionName": "2.5.1",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.5.1/quran-app-2.5.1.apk",
-  "sha256": "c02feb7cc2dd2b9ee18b6868001b673e517a0d764b3f8dcb94db4da013ba6a2f",
-  "notes": "إصلاح إشعار التشغيل: صار إشعاراً عادياً ببطاقة زمردية وذهبية مع أزرار السابق والتشغيل/الإيقاف والتالي وزر «المصحف»، بدل مشغّل الوسائط الخاص بنظام الهاتف الذي كان يتجاهل التصميم.",
+  "versionCode": 18,
+  "versionName": "2.5.2",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.5.2/quran-app-2.5.2.apk",
+  "sha256": "3d7d4b02c3e70a0ccd072aaf7d28cb56dcc8980f5e4b88504c1f484a2b6fdf8d",
+  "notes": "الشريط العلوي صار بحجم عادي وبنفس لون شريط الحالة، وأُزيل الهلال من رأس الرئيسية.",
   "force": false
 }

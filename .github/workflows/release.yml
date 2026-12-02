@@ -4,7 +4,8 @@ on:
   push:
     tags:
       - 'v*'
-  workflow_dispatch: # manual build check; does not publish a release
+    branches:
+      - ci-check # build check only; a release is published for tags only
 
 permissions:
   contents: write

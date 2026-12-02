@@ -1,8 +1,8 @@
 {
-  "versionCode": 4,
-  "versionName": "1.3.0",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v1.3.0/quran-app-1.3.0.apk",
-  "sha256": "105a753162c479be7e5996b7a0df13789dbd52d3bba660a0d14c26da948cca9b",
-  "notes": "نظام ألوان أخضر جديد للتطبيق كله (فاتح وداكن) مع انتقال ناعم عند التبديل. صفحة السورة: إخفاء شريط التبويبات، مسافات ثابتة بين البطاقات، شريط تقدم متحرك بسلاسة وقابل للسحب والنقر، تمييز الآية المشغّلة بالنعناعي والأخضر، وزر طيّ بسهم داخل دائرة.",
+  "versionCode": 5,
+  "versionName": "1.3.1",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v1.3.1/quran-app-1.3.1.apk",
+  "sha256": "90bc7903ed2e580460d9635ace39f9b27392cfe656a684ac0b981b6106ef1658",
+  "notes": "تفاصيل صفحة السورة: مساحة سفلية آمنة لشريط التشغيل، ارتفاع سطر ثابت وموحّد لنص الآيات، وزر تشغيل أكبر (44 بكسل فأكثر) بأيقونة أكبر وألوان الحالتين العادية والتشغيل.",
   "force": false
 }

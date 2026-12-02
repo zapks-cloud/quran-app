@@ -41,6 +41,15 @@ final class SurahScreen {
     root.setBackgroundColor(Ui.bg());
     root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
     build();
+    root.setOnApplyWindowInsetsListener((v, ins) -> {
+      int bi = ins.getSystemWindowInsetBottom();
+      player.setPadding(Ui.dp(16), Ui.dp(10), Ui.dp(16), Ui.dp(10) + Ui.dp(8) + bi);
+      return ins;
+    });
+    root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+      public void onViewAttachedToWindow(View v) { v.requestApplyInsets(); }
+      public void onViewDetachedFromWindow(View v) { }
+    });
     load();
   }
 
@@ -111,7 +120,7 @@ final class SurahScreen {
     pg.setCornerRadii(new float[] {r, r, r, r, 0, 0, 0, 0});
     player.setBackground(pg);
     player.setElevation(Ui.dp(10));
-    player.setPadding(Ui.dp(16), Ui.dp(10), Ui.dp(16), Ui.dp(10));
+    player.setPadding(Ui.dp(16), Ui.dp(10), Ui.dp(16), Ui.dp(10) + Ui.dp(8));
     FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
     body.addView(player, plp);
     player.addOnLayoutChangeListener((v, l, tp, rr, bb, ol, ot, or2, ob) -> {
@@ -381,12 +390,13 @@ final class SurahScreen {
     top.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
     LinearLayout pb = new LinearLayout(a);
     pb.setGravity(Gravity.CENTER);
-    pb.setBackground(Ui.rect(nowPlaying || sel ? Ui.mintStrong() : Ui.mint(), 20, 0, 0));
-    pb.setPadding(Ui.dp(14), 0, Ui.dp(16), 0);
-    pb.addView(Ui.icon(a, nowPlaying ? R.drawable.ic_pause : R.drawable.ic_play, 20, Ui.text()));
-    TextView pt = Ui.tv(a, nowPlaying ? "إيقاف" : "تشغيل", 15, Ui.text(), true);
+    pb.setBackground(Ui.rect(nowPlaying ? Ui.primary() : Ui.mint(), 23, 0, 0));
+    pb.setPadding(Ui.dp(18), 0, Ui.dp(20), 0);
+    int pfg = nowPlaying ? Ui.WHITE : Ui.text();
+    pb.addView(Ui.icon(a, nowPlaying ? R.drawable.ic_pause : R.drawable.ic_play, 26, pfg));
+    TextView pt = Ui.tv(a, nowPlaying ? "إيقاف" : "تشغيل", 17, pfg, true);
     pt.setGravity(Gravity.CENTER);
-    pt.setPadding(Ui.dp(6), 0, 0, 0);
+    pt.setPadding(Ui.dp(8), 0, 0, 0);
     pb.addView(pt);
     pb.setClickable(true);
     final int kk = k;
@@ -399,11 +409,24 @@ final class SurahScreen {
       play();
     });
     Ui.press(pb);
-    top.addView(pb, new LinearLayout.LayoutParams(-2, Ui.dp(44)));
+    top.addView(pb, new LinearLayout.LayoutParams(-2, Ui.dp(46)));
     c.addView(top);
     TextView v = Ui.tv(a, ayahs[k], 26, Ui.text(), false);
     v.setGravity(Gravity.START);
-    v.setLineSpacing(0, 1.9f);
+    v.setIncludeFontPadding(false);
+    v.setLineSpacing(0f, 1f);
+    final int lh = Math.round(26f * 1.9f * a.getResources().getDisplayMetrics().scaledDensity);
+    android.text.SpannableString sp = new android.text.SpannableString(ayahs[k]);
+    sp.setSpan(new android.text.style.LineHeightSpan() {
+      public void chooseHeight(CharSequence t, int st, int en, int sv, int lv, android.graphics.Paint.FontMetricsInt fm) {
+        int extra = lh - (fm.descent - fm.ascent);
+        fm.ascent -= extra / 2;
+        fm.descent += extra - extra / 2;
+        fm.top = fm.ascent;
+        fm.bottom = fm.descent;
+      }
+    }, 0, sp.length(), android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE);
+    v.setText(sp);
     v.setPadding(0, Ui.dp(12), 0, 0);
     c.addView(v);
     c.setOnClickListener(x -> { cur = kk; save(); updateBar(); });

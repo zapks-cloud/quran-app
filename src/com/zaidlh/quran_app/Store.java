@@ -41,4 +41,50 @@ final class Store {
     for (int i = 0; i < n; i++) e.remove("d_" + day() + "_" + group + "_" + i);
     e.apply();
   }
+
+  // ---- v2.2 ----
+  boolean autoAdvance() { return p.getBoolean("auto_adv", false); }
+  void setAutoAdvance(boolean v) { p.edit().putBoolean("auto_adv", v).apply(); }
+  boolean keepScreen() { return p.getBoolean("keep_screen", false); }
+  void setKeepScreen(boolean v) { p.edit().putBoolean("keep_screen", v).apply(); }
+  boolean playerCollapsed() { return p.getBoolean("player_collapsed", false); }
+  void setPlayerCollapsed(boolean v) { p.edit().putBoolean("player_collapsed", v).apply(); }
+  boolean flag(String k) { return p.getBoolean("flag_" + k, false); }
+  void setFlag(String k) { p.edit().putBoolean("flag_" + k, true).apply(); }
+
+  /** Date (yyyyMMdd) of the last daily reset of today's wird; saved when the day changes. */
+  void touchDay() {
+    String d = day();
+    if (!d.equals(p.getString("last_reset", ""))) p.edit().putString("last_reset", d).apply();
+  }
+
+  // bookmarks: "s:a,s:a"
+  java.util.List<int[]> bookmarks() {
+    java.util.List<int[]> out = new java.util.ArrayList<>();
+    for (String x : p.getString("bookmarks", "").split(",")) {
+      String[] q = x.split(":");
+      if (q.length == 2) { try { out.add(new int[] {Integer.parseInt(q[0]), Integer.parseInt(q[1])}); } catch (Exception ignored) { } }
+    }
+    return out;
+  }
+  boolean isBookmarked(int s, int a) { for (int[] b : bookmarks()) if (b[0] == s && b[1] == a) return true; return false; }
+  boolean toggleBookmark(int s, int a) {
+    java.util.List<int[]> l = bookmarks();
+    boolean had = false;
+    for (int i = 0; i < l.size(); i++) if (l.get(i)[0] == s && l.get(i)[1] == a) { l.remove(i); had = true; break; }
+    if (!had) l.add(new int[] {s, a});
+    java.util.Collections.sort(l, (x, y) -> x[0] != y[0] ? x[0] - y[0] : x[1] - y[1]);
+    StringBuilder b = new StringBuilder();
+    for (int[] x : l) { if (b.length() > 0) b.append(','); b.append(x[0]).append(':').append(x[1]); }
+    p.edit().putString("bookmarks", b.toString()).apply();
+    return !had;
+  }
+
+  // tasbih: per dhikr counter and goal, plus today's total
+  int tGoal(int i) { return p.getInt("tg_" + i, 33); }
+  void setTGoal(int i, int g) { p.edit().putInt("tg_" + i, g).apply(); }
+  int tCount(int i) { return p.getInt("tc_" + i, 0); }
+  void setTCount(int i, int c) { p.edit().putInt("tc_" + i, c).apply(); }
+  int tToday() { return p.getInt("tt_" + day(), 0); }
+  void addTToday(int d) { p.edit().putInt("tt_" + day(), Math.max(0, tToday() + d)).apply(); }
 }

@@ -1,8 +1,8 @@
 {
-  "versionCode": 11,
-  "versionName": "2.1.2",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.1.2/quran-app-2.1.2.apk",
-  "sha256": "9a2d98ae1aa8272cf427b596672c5bac29caecb7a2d88554d9ae5c5c1a12c428",
-  "notes": "أزرار «تشغيل» و«تفسير» في بطاقات الآيات أصغر وأرتب، على الجانب الأيسر من البطاقة.",
+  "versionCode": 12,
+  "versionName": "2.2.0",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.2.0/quran-app-2.2.0.apk",
+  "sha256": "660621a03b711ab24468bf6cffc4dec4c06089850364fec08ce2485e530c640d",
+  "notes": "إعادة تصميم شاملة: شاشة بداية جديدة، بحث في الآيات، علامات مرجعية، مؤقت نوم وتكرار وسرعة للتشغيل، تفسير وقارئ في نوافذ سفلية، إعدادات بمفاتيح جديدة، أذكار وتسبيح محسّنان، وأيقونة جديدة.",
   "force": false
 }

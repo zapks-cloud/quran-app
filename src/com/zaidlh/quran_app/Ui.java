@@ -6,6 +6,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /** Design system: emerald / gold / mint, dark first (see docs/DESIGN.md). */
@@ -20,6 +22,8 @@ final class Ui {
   static float density = 1f;
   /** Font sizes (sp) for the 3 font levels of the ayah text. */
   static final float[] FONT_SP = {22f, 25f, 28f};
+  /** Tafsir text sizes (sp) for the same 3 font levels. */
+  static final float[] TAFSIR_SP = {15f, 17f, 20f};
 
   // ---- surfaces ----
   static int bg() { return dark ? 0xFF051711 : 0xFFF7FAF7; }
@@ -124,16 +128,174 @@ final class Ui {
     return v;
   }
 
-  /** Press feedback: scale 0.97 while touched. Does not consume the touch. */
+  /** Press feedback: scale 0.97 and 8% dim while touched. Does not consume the touch. */
   static <T extends View> T press(T v) {
+    final float[] base = {1f};
     v.setOnTouchListener((x, e) -> {
       int a = e.getActionMasked();
-      if (a == android.view.MotionEvent.ACTION_DOWN) x.animate().scaleX(0.97f).scaleY(0.97f).setDuration(90).start();
-      else if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) x.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+      if (a == android.view.MotionEvent.ACTION_DOWN) { base[0] = x.getAlpha(); x.animate().scaleX(0.97f).scaleY(0.97f).alpha(base[0] * 0.92f).setDuration(90).start(); }
+      else if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) x.animate().scaleX(1f).scaleY(1f).alpha(base[0]).setDuration(100).start();
       return false;
     });
     return v;
   }
+
+  /** Hide the scroll bars of a scrolling view. */
+  static <T extends View> T quiet(T v) {
+    v.setVerticalScrollBarEnabled(false);
+    v.setHorizontalScrollBarEnabled(false);
+    v.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    return v;
+  }
+
+  /** Weight 600 sans. */
+  static Typeface w600() {
+    if (android.os.Build.VERSION.SDK_INT >= 28) return Typeface.create(Typeface.DEFAULT, 600, false);
+    return Typeface.create("sans-serif-medium", Typeface.NORMAL);
+  }
+
+  /** Meccan / Medinan badge: 12sp, weight 600, gold 18% fill. Lighter gold text in dark mode. */
+  static TextView badge(Context c, String s) {
+    TextView t = pill(c, s, dark ? 0xFFF2D570 : 0xFF6E5500, withAlpha(GOLD, 0.18f));
+    t.setTypeface(w600());
+    return t;
+  }
+
+  /** Scroll view with a height cap. */
+  static class MaxHScroll extends android.widget.ScrollView {
+    int maxPx = Integer.MAX_VALUE;
+    MaxHScroll(Context c) { super(c); quiet(this); }
+    @Override protected void onMeasure(int w, int h) {
+      int cap = View.MeasureSpec.makeMeasureSpec(Math.max(0, maxPx), View.MeasureSpec.AT_MOST);
+      int mode = View.MeasureSpec.getMode(h);
+      if (mode == View.MeasureSpec.UNSPECIFIED || View.MeasureSpec.getSize(h) > maxPx) super.onMeasure(w, cap);
+      else super.onMeasure(w, h);
+    }
+  }
+
+  /** Small rounded dialog with a title and a list of actions. */
+  static void menu(final android.app.Activity a, String title, String[] items, final Runnable[] acts) {
+    final android.app.Dialog d = new android.app.Dialog(a);
+    d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+    LinearLayout box = new LinearLayout(a);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    box.setBackground(rect(card(), 20, cardBorder(), 1));
+    box.setPadding(dp(8), dp(12), dp(8), dp(8));
+    if (title != null) {
+      TextView t = tv(a, title, 20, text(), true);
+      t.setPadding(dp(14), 0, dp(14), dp(6));
+      box.addView(t);
+    }
+    for (int i = 0; i < items.length; i++) {
+      final int k = i;
+      TextView r = ui(a, items[i], 16, text(), false);
+      r.setPadding(dp(14), 0, dp(14), 0);
+      r.setClickable(true);
+      r.setOnClickListener(x -> { d.dismiss(); acts[k].run(); });
+      press(r);
+      box.addView(r, new LinearLayout.LayoutParams(-1, dp(52)));
+    }
+    d.setContentView(box);
+    if (d.getWindow() != null) {
+      d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+      d.getWindow().setLayout(dp(300), ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+    d.show();
+  }
+
+  interface IntCb { void on(int v); }
+
+  /** Dialog with a number field. */
+  static void numberDialog(final android.app.Activity a, String title, String hint, final int max, String okLabel, final IntCb cb) {
+    final android.app.Dialog d = new android.app.Dialog(a);
+    d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+    LinearLayout box = new LinearLayout(a);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    box.setBackground(rect(card(), 20, cardBorder(), 1));
+    box.setPadding(dp(18), dp(18), dp(18), dp(14));
+    box.addView(tv(a, title, 20, text(), true));
+    final android.widget.EditText e = new android.widget.EditText(a);
+    e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    e.setHint(hint);
+    e.setHintTextColor(sub());
+    e.setTextColor(text());
+    e.setTextSize(20);
+    e.setSingleLine();
+    e.setGravity(Gravity.CENTER);
+    e.setBackground(rect(withAlpha(PRIMARY, 0.12f), 14, cardBorder(), 1));
+    e.setPadding(dp(14), dp(10), dp(14), dp(10));
+    LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(-1, dp(52));
+    el.topMargin = dp(12);
+    box.addView(e, el);
+    LinearLayout row = new LinearLayout(a);
+    TextView ok = button(a, okLabel, PRIMARY, ON_PRIMARY);
+    TextView no = button(a, "إلغاء", chip(), text());
+    LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, dp(48), 1f);
+    bl.setMargins(dp(4), dp(14), dp(4), 0);
+    row.addView(ok, bl);
+    row.addView(no, bl);
+    box.addView(row);
+    ok.setOnClickListener(x -> {
+      try {
+        String sx = e.getText().toString().trim();
+        int v = Integer.parseInt(sx);
+        if (v < 1 || v > max) { android.widget.Toast.makeText(a, "أدخل رقماً من ١ إلى " + Arabic.toAr(max), android.widget.Toast.LENGTH_SHORT).show(); return; }
+        d.dismiss();
+        cb.on(v);
+      } catch (Exception ex) { android.widget.Toast.makeText(a, "أدخل رقماً صحيحاً", android.widget.Toast.LENGTH_SHORT).show(); }
+    });
+    no.setOnClickListener(x -> d.dismiss());
+    d.setContentView(box);
+    if (d.getWindow() != null) {
+      d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+      d.getWindow().setLayout(dp(300), ViewGroup.LayoutParams.WRAP_CONTENT);
+      d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+    }
+    d.show();
+  }
+
+  /** Confirm dialog: message, OK and cancel. */
+  static void confirm(final android.app.Activity a, String title, String msg, String okLabel, final Runnable ok) {
+    final android.app.Dialog d = new android.app.Dialog(a);
+    d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+    LinearLayout box = new LinearLayout(a);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    box.setBackground(rect(card(), 20, cardBorder(), 1));
+    box.setPadding(dp(18), dp(18), dp(18), dp(14));
+    box.addView(tv(a, title, 20, text(), true));
+    TextView m = ui(a, msg, 15, sub(), false);
+    m.setPadding(0, dp(8), 0, 0);
+    box.addView(m);
+    LinearLayout row = new LinearLayout(a);
+    TextView y = button(a, okLabel, PRIMARY, ON_PRIMARY);
+    TextView no = button(a, "إلغاء", chip(), text());
+    LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, dp(48), 1f);
+    bl.setMargins(dp(4), dp(16), dp(4), 0);
+    row.addView(y, bl);
+    row.addView(no, bl);
+    box.addView(row);
+    y.setOnClickListener(x -> { d.dismiss(); ok.run(); });
+    no.setOnClickListener(x -> d.dismiss());
+    d.setContentView(box);
+    if (d.getWindow() != null) {
+      d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+      d.getWindow().setLayout(dp(300), ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+    d.show();
+  }
+
+  /** Radio circle (empty ring). */
+  static View radio(Context c) {
+    View v = new View(c);
+    v.setBackground(oval(Color.TRANSPARENT, sub(), 2f));
+    v.setLayoutParams(new LinearLayout.LayoutParams(dp(22), dp(22)));
+    return v;
+  }
+
+  static void toast(Context c, String s) { android.widget.Toast.makeText(c, s, android.widget.Toast.LENGTH_SHORT).show(); }
 
   /** Round icon button. */
   static android.widget.FrameLayout roundButton(Context c, int res, int iconColor, int fill, int sizeDp) {
@@ -185,16 +347,30 @@ final class Ui {
   }
 
   /** Thin progress bar (RTL: fills from the right). */
-  static View progressBar(Context c, final float[] frac, final int fill, final int trackColor) {
+  static View progressBar(Context c, final float[] frac, final int fill, final int trackColor) { return progressBar(c, frac, fill, trackColor, false); }
+
+  /** With animate = true the fill grows from 0 over 400ms when the bar is first shown. */
+  static View progressBar(Context c, final float[] frac, final int fill, final int trackColor, final boolean animate) {
     return new View(c) {
       final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+      float k = animate ? 0f : 1f;
+      @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (animate && k < 1f) {
+          android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(0f, 1f);
+          va.setDuration(400);
+          va.setInterpolator(new android.view.animation.DecelerateInterpolator());
+          va.addUpdateListener(x -> { k = (Float) x.getAnimatedValue(); invalidate(); });
+          va.start();
+        }
+      }
       @Override protected void onDraw(android.graphics.Canvas cv) {
         float h = getHeight(), w = getWidth();
         p.setColor(trackColor);
         cv.drawRoundRect(0, 0, w, h, h / 2, h / 2, p);
         p.setColor(fill);
-        float f = Math.max(0f, Math.min(1f, frac[0]));
-        if (f > 0f) cv.drawRoundRect(w - Math.max(h, w * f), 0, w, h, h / 2, h / 2, p);
+        float f = Math.max(0f, Math.min(1f, frac[0])) * k;
+        if (f > 0.001f) cv.drawRoundRect(w - Math.max(h, w * f), 0, w, h, h / 2, h / 2, p);
       }
     };
   }

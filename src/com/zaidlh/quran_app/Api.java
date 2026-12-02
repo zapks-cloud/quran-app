@@ -96,19 +96,82 @@ final class Api {
     return a;
   }
 
+  /** Folder for saved surah text (works offline for surahs read before). */
+  static java.io.File textDir;
+  /** Surahs served from the saved copy because the network failed. */
+  final java.util.Set<Integer> offline = new java.util.HashSet<>();
+
   /** index 0 = ayah 1 */
   synchronized String[] surahText(int n) throws Exception {
     String[] c = text.get(n);
     if (c != null) return c;
-    JSONArray a = ayahList("/surah/" + n + "/quran-uthmani");
-    String[] out = new String[a.length()];
-    for (int i = 0; i < out.length; i++) {
-      String t = a.getJSONObject(i).optString("text", "");
-      if (i == 0) t = Arabic.stripBasmala(t, n);
-      out[i] = t;
+    String[] out;
+    try {
+      JSONArray a = ayahList("/surah/" + n + "/quran-uthmani");
+      out = new String[a.length()];
+      JSONArray save = new JSONArray();
+      for (int i = 0; i < out.length; i++) {
+        String t = a.getJSONObject(i).optString("text", "");
+        if (i == 0) t = Arabic.stripBasmala(t, n);
+        out[i] = t;
+        save.put(t);
+      }
+      if (textDir != null && out.length == Surahs.AYAHS[n - 1]) {
+        try {
+          textDir.mkdirs();
+          java.io.File tmp = new java.io.File(textDir, n + ".tmp");
+          java.nio.file.Files.write(tmp.toPath(), save.toString().getBytes("UTF-8"));
+          tmp.renameTo(new java.io.File(textDir, n + ".json"));
+        } catch (Exception ignored) { }
+      }
+      offline.remove(n);
+      text.put(n, out);
+      return out;
+    } catch (Exception e) {
+      java.io.File f = textDir == null ? null : new java.io.File(textDir, n + ".json");
+      if (f != null && f.isFile()) {
+        try {
+          JSONArray a = new JSONArray(new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8"));
+          if (a.length() == Surahs.AYAHS[n - 1]) {
+            out = new String[a.length()];
+            for (int i = 0; i < out.length; i++) out[i] = a.optString(i, "");
+            offline.add(n);
+            return out;
+          }
+        } catch (Exception ignored) { }
+      }
+      throw e;
     }
-    text.put(n, out);
+  }
+
+  /** Verse search (api.alquran.cloud, quran-simple). Rows: {surah, ayah, text}. */
+  java.util.List<String[]> search(String kw) throws Exception {
+    java.util.List<String[]> out = new java.util.ArrayList<>();
+    try {
+      String q = java.net.URLEncoder.encode(kw, "UTF-8").replace("+", "%20");
+      JSONObject j = new JSONObject(httpGet(BASE + "/search/" + q + "/all/quran-simple"));
+      JSONArray m = j.getJSONObject("data").getJSONArray("matches");
+      for (int i = 0; i < m.length() && out.size() < 100; i++) {
+        JSONObject o = m.getJSONObject(i);
+        out.add(new String[] {String.valueOf(o.getJSONObject("surah").getInt("number")), String.valueOf(o.getInt("numberInSurah")), o.optString("text", "")});
+      }
+    } catch (Exception e) {
+      if (e.getMessage() != null && e.getMessage().startsWith("HTTP 404")) return out;
+      throw e;
+    }
     return out;
+  }
+
+  /** Size in bytes of the saved tafsir. */
+  static long tafsirBytes() {
+    long t = 0;
+    if (tafsirDir != null && tafsirDir.isDirectory()) for (java.io.File f : tafsirDir.listFiles()) t += f.length();
+    return t;
+  }
+
+  synchronized void clearTafsir() {
+    tafsirCache.clear();
+    if (tafsirDir != null && tafsirDir.isDirectory()) for (java.io.File f : tafsirDir.listFiles()) f.delete();
   }
 
   /** index 0 = ayah 1; null entries when no audio */

@@ -40,6 +40,20 @@ final class Ui {
   /** Brand background of the splash and update screens. */
   static int brandBg() { return dark ? 0xFF051711 : EMERALD; }
 
+  /** Faint mosque skyline + crescent behind a screen: base color plus vector art (no bitmaps, no extra layout). */
+  static android.graphics.drawable.Drawable artBg(Context c, int base, boolean skyline, boolean moon, float alpha) {
+    java.util.ArrayList<android.graphics.drawable.Drawable> ds = new java.util.ArrayList<>();
+    ds.add(new android.graphics.drawable.ColorDrawable(base));
+    int tint = dark ? GOLD : 0xFF1F6B52;
+    int a = Math.round(255 * alpha);
+    int[] gr = new int[2]; int k = 0;
+    if (skyline) { android.graphics.drawable.Drawable d = c.getDrawable(R.drawable.art_skyline).mutate(); d.setTint(tint); d.setAlpha(a); ds.add(d); gr[k++] = Gravity.BOTTOM | Gravity.FILL_HORIZONTAL; }
+    if (moon) { android.graphics.drawable.Drawable d = c.getDrawable(R.drawable.art_moon).mutate(); d.setTint(tint); d.setAlpha(a); ds.add(d); gr[k++] = Gravity.TOP | Gravity.END; }
+    android.graphics.drawable.LayerDrawable ld = new android.graphics.drawable.LayerDrawable(ds.toArray(new android.graphics.drawable.Drawable[0]));
+    for (int i = 0; i < k; i++) { ld.setLayerGravity(i + 1, gr[i]); ld.setLayerInset(i + 1, 0, i == 1 || (!skyline) ? dp(48) : 0, dp(24), 0); }
+    return ld;
+  }
+
   // ---- text ----
   static int text() { return dark ? 0xFFD2E7DD : 0xFF1A2E26; }
   static int sub() { return dark ? 0xFFC0C8C3 : 0xFF44584F; }

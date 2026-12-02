@@ -79,6 +79,7 @@ public class MainActivity extends Activity {
     setContentView(host);
     Notifs.channels(this);
     Notifs.scheduleAll(this);
+    UpdateJob.schedule(this);
     pendingOpen = getIntent().getStringExtra("open");
     showSplash();
   }
@@ -103,6 +104,16 @@ public class MainActivity extends Activity {
         if (o.equals("wird")) {
           int[] lr = store.lastRead();
           openSurah(lr == null ? 1 : lr[0], lr == null ? 1 : lr[1], false);
+        } else if (o.equals("update")) {
+          ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(Notifs.UPD_ID);
+          if (!updateShowing) io.execute(() -> {
+            try {
+              JSONObject j = new JSONObject(Api.httpGet(UPDATE_URL));
+              if (j.getInt("versionCode") > versionCode && j.getString("apkUrl").startsWith("https://")) ui.post(() -> { if (!updateShowing) showUpdate(j); });
+            } catch (Exception ignored) { }
+          });
+        } else if (o.equals("player")) {
+          if (SurahScreen.live == null) { int[] lr = store.lastRead(); openSurah(lr == null ? 1 : lr[0], lr == null ? 1 : lr[1], false); }
         } else if (o.equals("kahf")) {
           openSurah(18, 1, false);
         } else {
@@ -156,7 +167,7 @@ public class MainActivity extends Activity {
     LinearLayout l = new LinearLayout(this);
     l.setOrientation(LinearLayout.VERTICAL);
     l.setGravity(Gravity.CENTER_HORIZONTAL);
-    l.setBackgroundColor(Ui.bg());
+    l.setBackground(Ui.artBg(this, Ui.bg(), true, true, Ui.dark ? 0.16f : 0.12f));
     l.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
     FrameLayout logo = new FrameLayout(this);
     logo.setBackground(Ui.rect(Ui.EMERALD, 28, Ui.withAlpha(Ui.GOLD_LINE, 0.3f), 1));
@@ -186,6 +197,7 @@ public class MainActivity extends Activity {
         if (j.getInt("versionCode") > versionCode && j.getString("apkUrl").startsWith("https://")) upd = j;
       } catch (Exception ignored) { }
       final JSONObject u = upd;
+      if (u != null) { store.setUpdNotified(u.optInt("versionCode", 0)); ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(Notifs.UPD_ID); }
       ui.post(() -> { pendingUpd = u; if (splashDone && u != null && surah == null && !updateShowing) showUpdate(u); });
     });
     // the splash lasts at most 1.5s, then fades into the app (or the update page)
@@ -202,7 +214,7 @@ public class MainActivity extends Activity {
     final boolean force = info.optBoolean("force", false);
     LinearLayout root = new LinearLayout(this);
     root.setOrientation(LinearLayout.VERTICAL);
-    root.setBackgroundColor(Ui.bg());
+    root.setBackground(Ui.artBg(this, Ui.bg(), true, true, Ui.dark ? 0.14f : 0.10f));
     ScrollView sv = new ScrollView(this);
     sv.setFillViewport(true);
     LinearLayout l = new LinearLayout(this);
@@ -489,7 +501,7 @@ public class MainActivity extends Activity {
   LinearLayout header(String title, boolean home) {
     LinearLayout h = new LinearLayout(this);
     h.setGravity(Gravity.CENTER_VERTICAL);
-    h.setBackgroundColor(Ui.bar());
+    if (home && !searching) h.setBackground(Ui.artBg(this, Ui.bar(), false, true, 0.20f)); else h.setBackgroundColor(Ui.bar());
     h.setElevation(Ui.dp(4));
     h.setPadding(Ui.dp(16), Ui.dp(10), Ui.dp(16), Ui.dp(10));
     h.setMinimumHeight(Ui.dp(64));

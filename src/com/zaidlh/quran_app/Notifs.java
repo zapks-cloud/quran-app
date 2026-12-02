@@ -9,6 +9,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.widget.RemoteViews;
 import java.io.InputStream;
 import java.util.Calendar;
 import org.json.JSONArray;
@@ -20,6 +21,7 @@ final class Notifs {
   static final String A_FIRE = "com.zaidlh.quran_app.FIRE";
   static final String A_REPOST = "com.zaidlh.quran_app.REPOST";
   static final String A_SNOOZE = "com.zaidlh.quran_app.SNOOZE";
+  static final String A_LATER = "com.zaidlh.quran_app.UPD_LATER";
   static final String A_DONE = "com.zaidlh.quran_app.DONE";
 
   static int index(String id) { for (int i = 0; i < IDS.length; i++) if (IDS[i].equals(id)) return i; return 0; }
@@ -39,6 +41,7 @@ final class Notifs {
     NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
     nm.createNotificationChannel(new NotificationChannel("adhkar", "أذكار الصباح والمساء", NotificationManager.IMPORTANCE_DEFAULT));
     nm.createNotificationChannel(new NotificationChannel("wird", "الورد اليومي", NotificationManager.IMPORTANCE_DEFAULT));
+    nm.createNotificationChannel(new NotificationChannel("updates", "تحديثات التطبيق", NotificationManager.IMPORTANCE_DEFAULT));
     nm.createNotificationChannel(new NotificationChannel("kahf", "سورة الكهف يوم الجمعة", NotificationManager.IMPORTANCE_DEFAULT));
   }
 
@@ -110,6 +113,7 @@ final class Notifs {
     NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
     if (!nm.areNotificationsEnabled()) return;
     String title, text, openLabel;
+    int pTotal = 0, pDone = 0;
     if (id.equals("morning") || id.equals("evening")) {
       boolean m = id.equals("morning");
       title = m ? "أذكار الصباح" : "أذكار المساء";
@@ -121,6 +125,7 @@ final class Notifs {
         total = it.length();
         for (int i = 0; i < total; i++) if (s.dhikr(id, i) >= it.getJSONObject(i).getInt("count")) done++;
       } catch (Exception ignored) { }
+      pTotal = total; pDone = done;
       if (!force && total > 0 && done >= total) return; // already finished today
       String lead = m ? "ابدأ يومك بذكر الله" : "اختم يومك بذكر الله";
       text = done == 0 ? lead + " · " + Screens.arDigits(total + "") + " ذكراً بانتظارك"
@@ -136,11 +141,31 @@ final class Notifs {
       openLabel = "افتح سورة الكهف";
       text = "حان وقت قراءة سورة الكهف";
     }
+    RemoteViews big = new RemoteViews(c.getPackageName(), R.layout.notif_big);
+    NotifArt.fill(c, big, title);
+    big.setTextViewText(R.id.n_sub, text);
+    big.setViewVisibility(R.id.n_ctl, android.view.View.GONE);
+    if (pTotal > 0) {
+      big.setProgressBar(R.id.n_bar, pTotal, pDone, false);
+      big.setTextViewText(R.id.n_t1, Screens.arDigits(pDone + "") + " / " + Screens.arDigits(pTotal + ""));
+      big.setViewVisibility(R.id.n_t2, android.view.View.GONE);
+    } else {
+      big.setViewVisibility(R.id.n_bar, android.view.View.GONE);
+      big.setViewVisibility(R.id.n_times, android.view.View.GONE);
+    }
+    RemoteViews small = new RemoteViews(c.getPackageName(), R.layout.notif_small);
+    small.setImageViewBitmap(R.id.n_art, NotifArt.art(c));
+    small.setTextViewText(R.id.n_title, title);
+    small.setTextViewText(R.id.n_sub, text);
+    small.setViewVisibility(R.id.n_play, android.view.View.GONE);
     Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, channelOf(id)) : new Notification.Builder(c);
     b.setSmallIcon(R.drawable.ic_notif)
         .setContentTitle(title)
         .setContentText(text)
-        .setStyle(new Notification.BigTextStyle().bigText(text))
+        .setStyle(new Notification.DecoratedCustomViewStyle())
+        .setCustomContentView(small)
+        .setCustomBigContentView(big)
+        .setLargeIcon(NotifArt.art(c))
         .setColor(0xFF114232)
         .setCategory(Notification.CATEGORY_REMINDER)
         .setAutoCancel(true)
@@ -150,5 +175,44 @@ final class Notifs {
         .addAction(0, "تم", bc(c, A_DONE, id, 3));
     if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_DEFAULT);
     nm.notify(1000 + index(id), b.build());
+  }
+
+  static final int UPD_ID = 3001;
+
+  /** "A new version is available" card. Returns true when it was posted. */
+  static boolean postUpdate(Context c, String vn) {
+    NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+    if (!nm.areNotificationsEnabled()) return false;
+    channels(c);
+    Arabic.latin = new Store(c).latin();
+    String title = "تحديث جديد متاح";
+    String text = vn.isEmpty() ? "يتوفر إصدار أحدث من القرآن الكريم" : "الإصدار " + Screens.arDigits(vn) + " متاح للتحميل";
+    Intent oi = new Intent(c, MainActivity.class).putExtra("open", "update").setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    PendingIntent open = PendingIntent.getActivity(c, 77, oi, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    Intent li = new Intent(A_LATER).setComponent(new ComponentName(c, NotifReceiver.class)).putExtra("id", "update");
+    PendingIntent later = PendingIntent.getBroadcast(c, 78, li, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    RemoteViews big = new RemoteViews(c.getPackageName(), R.layout.notif_big);
+    NotifArt.fill(c, big, title);
+    big.setTextViewText(R.id.n_sub, text);
+    big.setViewVisibility(R.id.n_ctl, android.view.View.GONE);
+    big.setViewVisibility(R.id.n_bar, android.view.View.GONE);
+    big.setViewVisibility(R.id.n_times, android.view.View.GONE);
+    RemoteViews small = new RemoteViews(c.getPackageName(), R.layout.notif_small);
+    small.setImageViewBitmap(R.id.n_art, NotifArt.art(c));
+    small.setTextViewText(R.id.n_title, title);
+    small.setTextViewText(R.id.n_sub, text);
+    small.setViewVisibility(R.id.n_play, android.view.View.GONE);
+    Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, "updates") : new Notification.Builder(c);
+    b.setSmallIcon(R.drawable.ic_notif).setContentTitle(title).setContentText(text)
+        .setStyle(new Notification.DecoratedCustomViewStyle())
+        .setCustomContentView(small).setCustomBigContentView(big)
+        .setLargeIcon(NotifArt.art(c)).setColor(0xFF114232)
+        .setCategory(Notification.CATEGORY_RECOMMENDATION)
+        .setAutoCancel(true).setContentIntent(open)
+        .addAction(0, "تحديث الآن", open)
+        .addAction(0, "لاحقاً", later);
+    if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_DEFAULT);
+    nm.notify(UPD_ID, b.build());
+    return true;
   }
 }

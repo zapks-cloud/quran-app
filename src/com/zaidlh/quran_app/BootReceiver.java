@@ -6,5 +6,5 @@ import android.content.Intent;
 
 /** Re-arms the reminders after a reboot, an app update or a clock/timezone change. */
 public final class BootReceiver extends BroadcastReceiver {
-  @Override public void onReceive(Context c, Intent i) { Notifs.channels(c); Notifs.scheduleAll(c); }
+  @Override public void onReceive(Context c, Intent i) { Notifs.channels(c); Notifs.scheduleAll(c); UpdateJob.schedule(c); }
 }

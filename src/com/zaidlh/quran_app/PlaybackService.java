@@ -13,7 +13,9 @@ import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.widget.RemoteViews;
 
 /** Foreground media service: keeps the process alive during playback and shows the media notification. */
 public final class PlaybackService extends Service {
@@ -21,6 +23,10 @@ public final class PlaybackService extends Service {
   static final String CH = "playback";
   static PlaybackService inst;
   MediaSession session;
+  final Handler h = new Handler();
+  final Runnable tick = new Runnable() { @Override public void run() { SurahScreen s = SurahScreen.live; if (s != null && s.playing && inst == PlaybackService.this) { refresh(); h.postDelayed(this, 1000); } } };
+
+  static String fmt(int ms) { int t = Math.max(0, ms / 1000); return Arabic.toAr(t / 60) + ":" + Arabic.toAr(t % 60 / 10) + Arabic.toAr(t % 10); }
 
   static void ensureChannel(Context c) {
     if (Build.VERSION.SDK_INT < 26) return;
@@ -88,32 +94,58 @@ public final class PlaybackService extends Service {
     String sub = s.ayahs == null ? "" : "الآية " + Arabic.toAr(s.cur + 1) + " من " + Arabic.toAr(s.ayahs.length);
     int ri = Math.max(0, java.util.Arrays.asList(Api.RECITER_IDS).indexOf(s.a.store.reciter()));
     String reciter = Api.RECITER_NAMES[ri];
+    int pos = 0, dur = 0;
+    try { if (s.mp != null && s.mpReady) { pos = s.mp.getCurrentPosition(); dur = s.mp.getDuration(); } } catch (Exception ignored) { }
+    int total = s.ayahs == null ? 0 : s.ayahs.length;
+    float within = dur > 0 ? Math.min(1f, (float) pos / dur) : 0f;
+    int prog = total > 0 ? (int) (1000f * (s.cur + within) / total) : 0;
     session.setMetadata(new MediaMetadata.Builder()
+        .putLong(MediaMetadata.METADATA_KEY_DURATION, dur > 0 ? dur : -1)
         .putString(MediaMetadata.METADATA_KEY_TITLE, title + " · " + sub)
         .putString(MediaMetadata.METADATA_KEY_ARTIST, reciter)
         .putString(MediaMetadata.METADATA_KEY_ALBUM, "القرآن الكريم").build());
     session.setPlaybackState(new PlaybackState.Builder()
         .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_STOP)
-        .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f).build());
+        .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, pos, 1f).build());
     Intent oi = new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
     PendingIntent open = PendingIntent.getActivity(this, 5, oi, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
+    RemoteViews big = new RemoteViews(getPackageName(), R.layout.notif_big);
+    NotifArt.fill(this, big, title);
+    big.setTextViewText(R.id.n_sub, "القارئ: " + reciter + " · " + sub);
+    big.setProgressBar(R.id.n_bar, 1000, prog, false);
+    big.setTextViewText(R.id.n_t1, fmt(pos));
+    big.setTextViewText(R.id.n_t2, fmt(dur));
+    big.setImageViewResource(R.id.n_play, playing ? R.drawable.ic_g_pause : R.drawable.ic_g_play);
+    big.setOnClickPendingIntent(R.id.n_prev, act("PREV", 1));
+    big.setOnClickPendingIntent(R.id.n_play, act("PP", 2));
+    big.setOnClickPendingIntent(R.id.n_next, act("NEXT", 3));
+    Intent mi = new Intent(this, MainActivity.class).putExtra("open", "player").setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    big.setOnClickPendingIntent(R.id.n_mushaf, PendingIntent.getActivity(this, 6, mi, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+    RemoteViews small = new RemoteViews(getPackageName(), R.layout.notif_small);
+    small.setImageViewBitmap(R.id.n_art, NotifArt.art(this));
+    small.setTextViewText(R.id.n_title, title);
+    small.setTextViewText(R.id.n_sub, "القارئ: " + reciter);
+    small.setImageViewResource(R.id.n_play, playing ? R.drawable.ic_g_pause : R.drawable.ic_g_play);
+    small.setOnClickPendingIntent(R.id.n_play, act("PP", 2));
     b.setSmallIcon(R.drawable.ic_notif)
         .setContentTitle(title)
-        .setContentText(sub + " · " + reciter)
+        .setContentText("القارئ: " + reciter + " · " + sub)
         .setColor(0xFF114232)
+        .setLargeIcon(NotifArt.art(this))
         .setVisibility(Notification.VISIBILITY_PUBLIC)
         .setCategory(Notification.CATEGORY_TRANSPORT)
         .setOnlyAlertOnce(true)
         .setShowWhen(false)
         .setOngoing(playing)
         .setContentIntent(open)
-        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_prev), "السابقة", act("PREV", 1)).build())
-        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, playing ? R.drawable.ic_n_pause : R.drawable.ic_n_play), playing ? "إيقاف مؤقت" : "تشغيل", act("PP", 2)).build())
-        .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_next), "التالية", act("NEXT", 3)).build())
-        .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2));
+        .setCustomContentView(small)
+        .setCustomBigContentView(big)
+        .setStyle(new Notification.DecoratedMediaCustomViewStyle().setMediaSession(session.getSessionToken()));
     if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_LOW);
     Notification n = b.build();
+    h.removeCallbacks(tick);
+    if (playing) h.postDelayed(tick, 1000);
     try {
       if (playing) {
         if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
@@ -128,6 +160,7 @@ public final class PlaybackService extends Service {
   }
 
   void shutdown() {
+    h.removeCallbacks(tick);
     try { stopForeground(true); } catch (Exception ignored) { }
     ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).cancel(ID);
     stopSelf();

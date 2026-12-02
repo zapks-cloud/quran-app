@@ -88,6 +88,12 @@ final class Store {
   int tToday() { return p.getInt("tt_" + day(), 0); }
   void addTToday(int d) { p.edit().putInt("tt_" + day(), Math.max(0, tToday() + d)).apply(); }
 
+  // ---- v2.5 update notification ----
+  boolean updOn() { return p.getBoolean("upd_notif_on", true); }
+  void setUpdOn(boolean v) { p.edit().putBoolean("upd_notif_on", v).apply(); }
+  int updNotified() { return p.getInt("upd_notified_vc", 0); }
+  void setUpdNotified(int vc) { p.edit().putInt("upd_notified_vc", vc).apply(); }
+
   // ---- v2.3 reminders ----
   String today() { return day(); }
   boolean nOn(String id) { return p.getBoolean("n_" + id + "_on", false); }

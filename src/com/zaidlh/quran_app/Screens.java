@@ -294,6 +294,11 @@ final class Screens {
         c.addView(t, tl);
       }
     }
+    c.addView(toggleRow(a, "إشعار التحديثات", "فحص مرة يومياً، وإشعار واحد لكل إصدار جديد", a.store.updOn(), on -> {
+      a.store.setUpdOn(on);
+      if (on) a.askNotifications();
+      UpdateJob.schedule(a);
+    }, "إشعار التحديثات"));
     TextView test = Ui.button(a, "جرّب إشعاراً الآن", Ui.chip(), Ui.text());
     test.setTextSize(14);
     test.setOnClickListener(v -> {

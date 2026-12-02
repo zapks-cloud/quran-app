@@ -1,31 +1,25 @@
-# القرآن الكريم (Quran App)
+# القرآن الكريم (Quran app)
 
-تطبيق Flutter للقراءة والاستماع للقرآن الكريم، يعمل على أندرويد وiOS من قاعدة كود واحدة.
+Native Android app in Java (no frameworks, no Gradle). Arabic, RTL, Amiri font bundled, light and dark themes.
 
-A Flutter Quran reader and player for Android and iOS (single codebase). Arabic, RTL, light and dark themes.
+Palette: off-white #F5F2EA (60%), navy #1E2A44 (30%), orange #FF6B1A (10%).
 
-## Features
-- Surah list (114 surahs) with search that ignores tashkeel and alef / ya / ta marbuta forms (typing "بقر" finds Al-Baqarah) and accepts the surah number.
-- "Continue reading" card, backed by the last saved surah and ayah.
-- Surah page: Uthmani text from [alquran.cloud](https://alquran.cloud/api), basmala rules (shown above every surah except Al-Fatihah and At-Tawbah, stripped from ayah 1 when the API includes it), one card per ayah.
-- Player bar: ayah play/pause, previous / next, play the whole surah (continues into the next surah), five reciters (Alafasy, Husary, Minshawi, Abdul Basit Murattal, Sudais). Changing the reciter keeps the current ayah.
-- In-memory cache (a surah is fetched once per session), loading indicator, error message with a retry button, per-ayah audio error messages.
-- Palette: off-white `#F5F2EA`, navy `#1E2A44`, orange `#FF6B1A`.
+- Home: 114 surahs, search with Arabic normalization, continue-reading card.
+- Surah page: basmala rules (none for Al-Fatiha and At-Tawbah), player bar, 5 reciters, last-read saved.
+- Splash page and in-app update page (reads `update.json`, downloads the APK inside the app, checks SHA-256, opens the installer).
+- Data: https://api.alquran.cloud
 
 ## Build
+Needs JDK 17 and Android SDK build-tools + platform android-36.
 ```
-flutter pub get
-flutter test
-flutter build apk --release
+KEYSTORE=/path/release.p12 PASSFILE=/path/password.txt tools/build.sh
 ```
+Output: `out/quran-app-1.0.0.apk` (key alias `quran`).
 
-Live API check for all 114 surahs and 5 reciters: `dart run tool/check_all.dart`.
+Live API check (114 surahs, 5 reciters): see `tools/Check.java` (needs org.json on the classpath).
 
 ## Releases
-Pushing a tag like `v1.0.0` runs `.github/workflows/release.yml`, which builds the Android APK (and an AAB when a release keystore is configured), an **unsigned** iOS IPA, and publishes them to GitHub Releases.
-The IPA must be signed before it can be installed.
-
-Optional repository secrets for a signed release build: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (optional). Without them the APK is signed with the debug key.
+Built locally and uploaded to GitHub Releases. Android only. If you have an older WebView v1.0.0 APK, uninstall it first (different signing key).
 
 ## License
 MIT, copyright ZA ID LH.

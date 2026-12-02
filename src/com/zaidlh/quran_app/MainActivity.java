@@ -1,0 +1,446 @@
+package com.zaidlh.quran_app;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Typeface;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.BaseAdapter;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONObject;
+
+public class MainActivity extends Activity {
+  static final String UPDATE_URL = "https://raw.githubusercontent.com/zapks-cloud/quran-app/main/update.json";
+  final Handler ui = new Handler(Looper.getMainLooper());
+  final ExecutorService io = Executors.newFixedThreadPool(3);
+  final Api api = new Api();
+  Store store;
+  int topInset = 0, bottomInset = 0;
+  FrameLayout host;
+  SurahScreen surah;
+  int tab = 0;
+  boolean searching;
+  String query = "";
+  String versionName = "";
+  int versionCode = 1;
+  boolean updateShowing;
+
+  @Override protected void onCreate(Bundle b) {
+    super.onCreate(b);
+    Ui.density = getResources().getDisplayMetrics().density;
+    Ui.amiri = Typeface.createFromAsset(getAssets(), "Amiri-400.ttf");
+    Ui.amiriBold = Typeface.createFromAsset(getAssets(), "Amiri-700.ttf");
+    store = new Store(this);
+    Ui.dark = store.dark();
+    try {
+      android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+      versionName = pi.versionName == null ? "" : pi.versionName;
+      versionCode = pi.versionCode;
+    } catch (Exception ignored) { }
+    getWindow().setStatusBarColor(Ui.NAVY);
+    getWindow().setNavigationBarColor(Ui.NAVY);
+    host = new FrameLayout(this);
+    host.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    setContentView(host);
+    showSplash();
+  }
+
+  void set(View v) {
+    host.removeAllViews();
+    host.addView(v, new FrameLayout.LayoutParams(-1, -1));
+  }
+
+  // ---------- splash ----------
+  void showSplash() {
+    LinearLayout l = new LinearLayout(this);
+    l.setOrientation(LinearLayout.VERTICAL);
+    l.setGravity(Gravity.CENTER);
+    l.setBackgroundColor(Ui.NAVY);
+    TextView mark = Ui.tv(this, "القرآن", 26, Ui.NAVY, true);
+    mark.setGravity(Gravity.CENTER);
+    mark.setBackground(Ui.rect(Ui.ORANGE, 28, 0, 0));
+    l.addView(mark, new LinearLayout.LayoutParams(Ui.dp(120), Ui.dp(120)));
+    TextView t = Ui.tv(this, "القرآن الكريم", 34, Ui.OFFWHITE, true);
+    t.setGravity(Gravity.CENTER);
+    t.setPadding(0, Ui.dp(24), 0, 0);
+    l.addView(t);
+    TextView s = Ui.tv(this, "اقرأ واستمع", 17, Ui.withAlpha(Ui.OFFWHITE, 0.75f), false);
+    s.setGravity(Gravity.CENTER);
+    l.addView(s);
+    TextView v = Ui.tv(this, versionName.isEmpty() ? "" : "الإصدار " + versionName, 13, Ui.withAlpha(Ui.OFFWHITE, 0.55f), false);
+    v.setGravity(Gravity.CENTER);
+    v.setPadding(0, Ui.dp(40), 0, 0);
+    l.addView(v);
+    set(l);
+    final long start = System.currentTimeMillis();
+    io.execute(() -> {
+      JSONObject upd = null;
+      try {
+        JSONObject j = new JSONObject(Api.httpGet(UPDATE_URL));
+        if (j.getInt("versionCode") > versionCode && j.getString("apkUrl").startsWith("https://")) upd = j;
+      } catch (Exception ignored) { }
+      final JSONObject u = upd;
+      long wait = Math.max(0, 1600 - (System.currentTimeMillis() - start));
+      ui.postDelayed(() -> { if (u != null) showUpdate(u); else showShell(); }, wait);
+    });
+  }
+
+  // ---------- update page ----------
+  File apkFile() { File d = new File(getCacheDir(), "updates"); d.mkdirs(); return new File(d, "update.apk"); }
+
+  void showUpdate(JSONObject info) {
+    updateShowing = true;
+    final boolean force = info.optBoolean("force", false);
+    LinearLayout l = new LinearLayout(this);
+    l.setOrientation(LinearLayout.VERTICAL);
+    l.setGravity(Gravity.CENTER);
+    l.setBackgroundColor(Ui.NAVY);
+    l.setPadding(Ui.dp(28), Ui.dp(28), Ui.dp(28), Ui.dp(28));
+    TextView mark = Ui.tv(this, "↓", 52, Ui.NAVY, true);
+    mark.setGravity(Gravity.CENTER);
+    mark.setBackground(Ui.rect(Ui.ORANGE, 60, 0, 0));
+    l.addView(mark, new LinearLayout.LayoutParams(Ui.dp(110), Ui.dp(110)));
+    TextView t = Ui.tv(this, "تحديث جديد متاح", 28, Ui.OFFWHITE, true);
+    t.setGravity(Gravity.CENTER);
+    t.setPadding(0, Ui.dp(24), 0, Ui.dp(6));
+    l.addView(t);
+    String vn = info.optString("versionName", "");
+    TextView s = Ui.tv(this, vn.isEmpty() ? "يتوفر إصدار أحدث من التطبيق" : "الإصدار " + vn + " متاح" + (versionName.isEmpty() ? "" : " (إصدارك الحالي " + versionName + ")"), 16, Ui.withAlpha(Ui.OFFWHITE, 0.8f), false);
+    s.setGravity(Gravity.CENTER);
+    l.addView(s);
+    String notes = info.optString("notes", "");
+    if (!notes.isEmpty()) {
+      TextView n = Ui.tv(this, notes, 15, Ui.OFFWHITE, false);
+      n.setGravity(Gravity.START);
+      n.setBackground(Ui.rect(Ui.NAVY_CARD, 14, 0, 0));
+      n.setPadding(Ui.dp(16), Ui.dp(12), Ui.dp(16), Ui.dp(12));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+      lp.topMargin = Ui.dp(20);
+      l.addView(n, lp);
+    }
+    final ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+    pb.setMax(100);
+    pb.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.ORANGE));
+    pb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Ui.NAVY_CARD));
+    pb.setVisibility(View.GONE);
+    LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, Ui.dp(10));
+    plp.topMargin = Ui.dp(24);
+    l.addView(pb, plp);
+    final TextView msg = Ui.tv(this, "", 15, Ui.OFFWHITE, false);
+    msg.setGravity(Gravity.CENTER);
+    msg.setPadding(0, Ui.dp(10), 0, 0);
+    l.addView(msg);
+    final TextView btn = Ui.button(this, "تحديث الآن", Ui.ORANGE, Ui.NAVY);
+    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+    blp.topMargin = Ui.dp(24);
+    l.addView(btn, blp);
+    if (!force) {
+      TextView later = Ui.tv(this, "لاحقاً", 16, Ui.withAlpha(Ui.OFFWHITE, 0.8f), true);
+      later.setGravity(Gravity.CENTER);
+      later.setPadding(Ui.dp(16), Ui.dp(14), Ui.dp(16), Ui.dp(14));
+      later.setOnClickListener(v -> { updateShowing = false; showShell(); });
+      l.addView(later);
+    }
+    final boolean[] busy = {false};
+    final boolean[] downloaded = {false};
+    btn.setOnClickListener(v -> {
+      if (busy[0]) return;
+      if (downloaded[0]) { startInstall(msg, btn); return; }
+      busy[0] = true;
+      btn.setAlpha(0.5f);
+      pb.setProgress(0);
+      pb.setVisibility(View.VISIBLE);
+      msg.setText("جارٍ التنزيل ٠٪");
+      final String url = info.optString("apkUrl");
+      final String sha = info.optString("sha256", "").toLowerCase();
+      io.execute(() -> {
+        try {
+          download(url, sha, p -> ui.post(() -> { pb.setProgress(p); msg.setText("جارٍ التنزيل " + Arabic.toAr(p) + "٪"); }));
+          ui.post(() -> {
+            busy[0] = false;
+            downloaded[0] = true;
+            btn.setAlpha(1f);
+            pb.setProgress(100);
+            startInstall(msg, btn);
+          });
+        } catch (Exception e) {
+          ui.post(() -> {
+            busy[0] = false;
+            btn.setAlpha(1f);
+            pb.setVisibility(View.GONE);
+            msg.setText("تعذّر تنزيل التحديث، حاول مرة أخرى");
+            btn.setText("إعادة المحاولة");
+          });
+        }
+      });
+    });
+    set(l);
+  }
+
+  interface Prog { void on(int pct); }
+
+  void download(String url, String sha, Prog prog) throws Exception {
+    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+    c.setConnectTimeout(15000);
+    c.setReadTimeout(30000);
+    c.setInstanceFollowRedirects(true);
+    if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
+    long total = c.getContentLengthLong();
+    File f = apkFile();
+    MessageDigest md = MessageDigest.getInstance("SHA-256");
+    InputStream in = c.getInputStream();
+    FileOutputStream out = new FileOutputStream(f);
+    byte[] b = new byte[16384];
+    long got = 0;
+    int last = -1, n;
+    while ((n = in.read(b)) > 0) {
+      out.write(b, 0, n);
+      md.update(b, 0, n);
+      got += n;
+      if (total > 0) {
+        int p = (int) (got * 100 / total);
+        if (p != last) { last = p; prog.on(p); }
+      }
+    }
+    out.close();
+    in.close();
+    if (!sha.isEmpty()) {
+      StringBuilder h = new StringBuilder();
+      for (byte x : md.digest()) h.append(String.format("%02x", x));
+      if (!h.toString().equals(sha)) { f.delete(); throw new Exception("checksum"); }
+    }
+  }
+
+  void startInstall(TextView msg, TextView btn) {
+    if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+      msg.setText("اسمح للتطبيق بتثبيت التطبيقات من الإعدادات التي فُتحت، ثم ارجع واضغط «متابعة التثبيت».");
+      btn.setText("متابعة التثبيت");
+      try {
+        startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+      } catch (Exception ignored) { }
+      return;
+    }
+    try {
+      Intent i = new Intent(Intent.ACTION_VIEW);
+      i.setDataAndType(Uri.parse("content://com.zaidlh.quran_app.apk/update.apk"), "application/vnd.android.package-archive");
+      i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+      startActivity(i);
+      msg.setText("جارٍ فتح المثبّت…");
+      btn.setText("تثبيت");
+    } catch (Exception e) {
+      msg.setText("تعذّر فتح المثبّت، حاول مرة أخرى");
+      btn.setText("إعادة المحاولة");
+    }
+  }
+
+  // ---------- shell ----------
+  LinearLayout shellContent;
+  LinearLayout navRow;
+
+  void showShell() {
+    updateShowing = false;
+    LinearLayout root = new LinearLayout(this);
+    root.setOrientation(LinearLayout.VERTICAL);
+    root.setBackgroundColor(Ui.bg());
+    shellContent = new LinearLayout(this);
+    shellContent.setOrientation(LinearLayout.VERTICAL);
+    root.addView(shellContent, new LinearLayout.LayoutParams(-1, 0, 1f));
+    navRow = new LinearLayout(this);
+    navRow.setBackgroundColor(Ui.NAVY);
+    String[] labels = {"القرآن", "الأذكار", "الإعدادات"};
+    for (int i = 0; i < 3; i++) {
+      final int k = i;
+      TextView t = Ui.tv(this, labels[i], 15, i == tab ? Ui.ORANGE : Ui.withAlpha(Ui.OFFWHITE, 0.75f), true);
+      t.setGravity(Gravity.CENTER);
+      t.setPadding(0, Ui.dp(14), 0, Ui.dp(14));
+      t.setOnClickListener(v -> { tab = k; showShell(); });
+      navRow.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+    }
+    root.addView(navRow);
+    set(root);
+    if (tab == 0) buildHome(); else buildPlaceholder(tab == 1 ? "الأذكار" : "الإعدادات");
+  }
+
+  void buildPlaceholder(String title) {
+    LinearLayout h = header(title, false);
+    shellContent.addView(h);
+    LinearLayout c = new LinearLayout(this);
+    c.setGravity(Gravity.CENTER);
+    c.setOrientation(LinearLayout.VERTICAL);
+    TextView t = Ui.tv(this, "قريباً", 26, Ui.text(), true);
+    t.setGravity(Gravity.CENTER);
+    TextView s = Ui.tv(this, "هذا القسم قيد التطوير", 16, Ui.sub(), false);
+    s.setGravity(Gravity.CENTER);
+    c.addView(t);
+    c.addView(s);
+    shellContent.addView(c, new LinearLayout.LayoutParams(-1, 0, 1f));
+  }
+
+  LinearLayout header(String title, boolean home) {
+    LinearLayout h = new LinearLayout(this);
+    h.setGravity(Gravity.CENTER_VERTICAL);
+    h.setBackgroundColor(Ui.NAVY);
+    h.setPadding(Ui.dp(12), Ui.dp(12), Ui.dp(12), Ui.dp(12));
+    if (home && searching) {
+      final EditText e = new EditText(this);
+      e.setHint("ابحث باسم السورة أو رقمها");
+      e.setHintTextColor(Ui.withAlpha(Ui.OFFWHITE, 0.5f));
+      e.setTextColor(Ui.OFFWHITE);
+      e.setTypeface(Ui.amiri);
+      e.setTextSize(17);
+      e.setSingleLine();
+      e.setTextDirection(View.TEXT_DIRECTION_RTL);
+      e.setText(query);
+      e.setBackgroundColor(0);
+      e.addTextChangedListener(new TextWatcher() {
+        public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+        public void onTextChanged(CharSequence s, int a, int b, int c) { }
+        public void afterTextChanged(Editable s) { query = s.toString(); refreshList(); }
+      });
+      h.addView(e, new LinearLayout.LayoutParams(0, -2, 1f));
+      TextView x = Ui.tv(this, "إغلاق", 15, Ui.ORANGE, true);
+      x.setPadding(Ui.dp(12), Ui.dp(8), Ui.dp(12), Ui.dp(8));
+      x.setOnClickListener(v -> { searching = false; query = ""; showShell(); });
+      h.addView(x);
+      e.requestFocus();
+      return h;
+    }
+    TextView t = Ui.tv(this, title, 24, Ui.OFFWHITE, true);
+    h.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+    if (home) {
+      TextView th = Ui.tv(this, Ui.dark ? "الوضع الفاتح" : "الوضع الليلي", 14, Ui.ORANGE, true);
+      th.setPadding(Ui.dp(10), Ui.dp(8), Ui.dp(10), Ui.dp(8));
+      th.setOnClickListener(v -> { Ui.dark = !Ui.dark; store.setDark(Ui.dark); showShell(); });
+      h.addView(th);
+      TextView se = Ui.tv(this, "بحث", 14, Ui.ORANGE, true);
+      se.setPadding(Ui.dp(10), Ui.dp(8), Ui.dp(10), Ui.dp(8));
+      se.setOnClickListener(v -> { searching = true; showShell(); });
+      h.addView(se);
+    }
+    return h;
+  }
+
+  // ---------- home ----------
+  ListView listView;
+  List<Integer> shown = new ArrayList<>();
+  LinearLayout noResults;
+
+  void buildHome() {
+    shellContent.addView(header("القرآن الكريم", true));
+    if (!searching) shellContent.addView(continueCard());
+    listView = new ListView(this);
+    listView.setDivider(null);
+    listView.setBackgroundColor(Ui.bg());
+    listView.setAdapter(new BaseAdapter() {
+      public int getCount() { return shown.size(); }
+      public Object getItem(int i) { return null; }
+      public long getItemId(int i) { return i; }
+      public View getView(int i, View c, ViewGroup p) { return row(shown.get(i)); }
+    });
+    shellContent.addView(listView, new LinearLayout.LayoutParams(-1, 0, 1f));
+    refreshList();
+  }
+
+  void refreshList() {
+    shown.clear();
+    String q = Arabic.normalize(query);
+    for (int i = 1; i <= 114; i++) {
+      if (q.isEmpty() || Arabic.normalize("سورة " + Surahs.NAMES[i - 1]).contains(q) || Arabic.normalize(Surahs.NAMES[i - 1]).contains(q) || String.valueOf(i).equals(q)) shown.add(i);
+    }
+    ((BaseAdapter) listView.getAdapter()).notifyDataSetChanged();
+    if (shown.isEmpty()) {
+      listView.setVisibility(View.VISIBLE);
+    }
+  }
+
+  View continueCard() {
+    int[] lr = store.lastRead();
+    LinearLayout c = new LinearLayout(this);
+    c.setGravity(Gravity.CENTER_VERTICAL);
+    c.setBackground(Ui.rect(Ui.hero(), 18, 0, 0));
+    c.setPadding(Ui.dp(18), Ui.dp(16), Ui.dp(18), Ui.dp(16));
+    LinearLayout col = new LinearLayout(this);
+    col.setOrientation(LinearLayout.VERTICAL);
+    TextView a = Ui.tv(this, "متابعة القراءة", 13, Ui.ORANGE, true);
+    TextView b = Ui.tv(this, lr == null ? "ابدأ قراءتك من سورة الفاتحة" : "سورة " + Surahs.NAMES[lr[0] - 1], 22, Ui.OFFWHITE, true);
+    col.addView(a);
+    col.addView(b);
+    if (lr != null) col.addView(Ui.tv(this, "الآية " + Arabic.toAr(lr[1]), 14, Ui.withAlpha(Ui.OFFWHITE, 0.75f), false));
+    c.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
+    TextView go = Ui.button(this, "متابعة", Ui.ORANGE, Ui.NAVY);
+    go.setOnClickListener(v -> { if (lr == null) openSurah(1, 1); else openSurah(lr[0], lr[1]); });
+    c.addView(go);
+    FrameLayout w = new FrameLayout(this);
+    w.setPadding(Ui.dp(14), Ui.dp(14), Ui.dp(14), Ui.dp(6));
+    w.addView(c);
+    return w;
+  }
+
+  View row(int n) {
+    LinearLayout r = new LinearLayout(this);
+    r.setGravity(Gravity.CENTER_VERTICAL);
+    r.setBackground(Ui.rect(Ui.card(), 14, Ui.border(), 1));
+    r.setPadding(Ui.dp(14), Ui.dp(12), Ui.dp(14), Ui.dp(12));
+    TextView num = Ui.tv(this, Arabic.toAr(n), 16, Ui.NAVY, true);
+    num.setGravity(Gravity.CENTER);
+    num.setBackground(Ui.rect(Ui.ORANGE, 20, 0, 0));
+    r.addView(num, new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40)));
+    LinearLayout col = new LinearLayout(this);
+    col.setOrientation(LinearLayout.VERTICAL);
+    col.setPadding(Ui.dp(14), 0, 0, 0);
+    col.addView(Ui.tv(this, "سورة " + Surahs.NAMES[n - 1], 20, Ui.text(), true));
+    col.addView(Ui.tv(this, Arabic.ayahCount(Surahs.AYAHS[n - 1]) + " · " + (Surahs.MAKKI[n - 1] ? "مكية" : "مدنية"), 13, Ui.sub(), false));
+    r.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
+    r.setOnClickListener(v -> openSurah(n, 1));
+    FrameLayout w = new FrameLayout(this);
+    w.setPadding(Ui.dp(14), Ui.dp(4), Ui.dp(14), Ui.dp(4));
+    w.addView(r);
+    return w;
+  }
+
+  void openSurah(int n, int ayah) {
+    surah = new SurahScreen(this, n, ayah);
+    set(surah.root);
+  }
+
+  void closeSurah() {
+    if (surah != null) { surah.destroy(); surah = null; }
+    showShell();
+  }
+
+  @Override public void onBackPressed() {
+    if (surah != null) closeSurah();
+    else if (searching) { searching = false; query = ""; showShell(); }
+    else super.onBackPressed();
+  }
+
+  @Override protected void onDestroy() {
+    if (surah != null) surah.destroy();
+    super.onDestroy();
+  }
+}

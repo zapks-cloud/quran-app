@@ -1,0 +1,8 @@
+{
+  "versionCode": 1,
+  "versionName": "1.0.0",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v1.0.0/quran-app-1.0.0.apk",
+  "sha256": "12470393cd99a86c6cda755170c64632f2d3c3c2b1a45d9b08bfdf5fb01e2844",
+  "notes": "الإصدار الأول: القرآن الكريم بالرسم العثماني، خمسة قراء، متابعة القراءة، الوضع الليلي.",
+  "force": false
+}

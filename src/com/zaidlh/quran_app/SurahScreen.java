@@ -613,9 +613,7 @@ final class SurahScreen {
     int pad = h + Ui.dp(24);
     ViewGroup.LayoutParams lp = footer.getLayoutParams();
     if (lp.height != pad) { lp.height = pad; footer.setLayoutParams(lp); list.requestLayout(); }
-    boolean padChanged = lastPad != pad;
     lastPad = pad;
-    if (pager != null && pageOn() && padChanged) pager.requestLayout(); // re-fit the page around the new player height
     if (backFab != null) {
       FrameLayout.LayoutParams fl = (FrameLayout.LayoutParams) backFab.getLayoutParams();
       int bm = zen ? Ui.dp(24) : pad;
@@ -956,6 +954,61 @@ final class SurahScreen {
     }
   }
 
+  private interface ScaleFn { void apply(float sc); }
+
+  /** Mushaf page text drawn from a StaticLayout we control exactly: lines can never
+      run past the text width, and taps map straight to ayah spans. */
+  static final class PageText extends View {
+    private final android.text.TextPaint tp;
+    private CharSequence text = "";
+    private Layout lay;
+    private int wantW;
+    private float add = 0f, mult = 1.15f;
+    PageText(android.content.Context c, int color) {
+      super(c);
+      tp = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+      tp.setColor(color);
+      tp.setTypeface(Ui.amiri);
+      tp.linkColor = color;
+    }
+    void setWidth(int w) { if (w != wantW && w > 0) { wantW = w; rebuild(); } }
+    void setContent(CharSequence t) { text = t; rebuild(); }
+    void setTextSizePx(float px) { tp.setTextSize(px); rebuild(); }
+    void setSpacing(float a, float m) { add = a; mult = m; rebuild(); }
+    void setSpacingAdd(float a2) { add = a2; rebuild(); }
+    int lineCount() { return lay != null ? lay.getLineCount() : 0; }
+    float lineH() { return lay != null && lay.getLineCount() > 0 ? lay.getLineBottom(0) - lay.getLineTop(0) : 0; }
+    float maxLineW() { float m = 0; if (lay != null) for (int i = 0; i < lay.getLineCount(); i++) m = Math.max(m, lay.getLineWidth(i)); return m; }
+    private void rebuild() {
+      if (wantW <= 0 || text.length() == 0) return;
+      android.text.StaticLayout.Builder b = android.text.StaticLayout.Builder.obtain(text, 0, text.length(), tp, wantW)
+        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+        .setLineSpacing(add, mult)
+        .setIncludePad(false);
+      if (android.os.Build.VERSION.SDK_INT >= 26) b.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD);
+      lay = b.build();
+    }
+    @Override protected void onMeasure(int ws, int hs) {
+      if (lay != null) setMeasuredDimension(wantW, lay.getHeight()); else super.onMeasure(ws, hs);
+    }
+    @Override protected void onDraw(Canvas canvas) { if (lay != null) lay.draw(canvas); }
+    @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+      if (e.getAction() == android.view.MotionEvent.ACTION_UP && lay != null) {
+        int line = lay.getLineForVertical((int) e.getY());
+        int off = lay.getOffsetForHorizontal(line, e.getX());
+        if (text instanceof Spanned) {
+          ClickableSpan[] sp = ((Spanned) text).getSpans(off, off, ClickableSpan.class);
+          if (sp.length == 0 && off > 0) sp = ((Spanned) text).getSpans(off - 1, off, ClickableSpan.class);
+          if (sp.length > 0) { sp[0].onClick(this); return true; }
+        }
+        performClick();
+        return true;
+      }
+      return e.getAction() == android.view.MotionEvent.ACTION_DOWN || super.onTouchEvent(e);
+    }
+    @Override public boolean performClick() { super.performClick(); return true; }
+  }
+
   View pageRow(final int page) {
     final int PAGE_BG = 0xFFF6EDDA, PAGE_TX = 0xFF2B2118, PAGE_GOLD = 0xFF8A6D1F;
     final int g0 = Mushaf.globalAyah(n, 1);
@@ -1029,13 +1082,10 @@ final class SurahScreen {
       ssb.setSpan(new MarkerSpan(Arabic.toAr(k + 1), PAGE_GOLD), ms, ms + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
     final float fsp = Ui.FONT_SP[a.store.fontLevel()];
-    final TextView v = Ui.tv(a, "", fsp, PAGE_TX, false);
-    v.setText(ssb);
-    v.setMovementMethod(LinkMovementMethod.getInstance());
-    v.setHighlightColor(Color.TRANSPARENT);
-    v.setLineSpacing(0f, 1.15f);
-    if (android.os.Build.VERSION.SDK_INT >= 26) v.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD);
-    c.addView(v);
+    final float basePx = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, fsp, a.getResources().getDisplayMetrics());
+    final PageText v = new PageText(a, PAGE_TX);
+    v.setContent(ssb);
+    c.addView(v, new LinearLayout.LayoutParams(-1, -2));
 
     // spacer pushes the page number to the bottom when the card is stretched to full height
     View spacer = new View(a);
@@ -1056,23 +1106,46 @@ final class SurahScreen {
     PageScroll sv = new PageScroll(a);
     sv.addView(w);
     final int[] fittedSig = {-1};
+    final ScaleFn applyScale = (scx) -> {
+      v.setTextSizePx(basePx * scx);
+      v.setSpacing(0f, scx >= 1f ? 1.15f : 1.15f - 0.3f * (1f - scx));
+      if (bsm[0] != null) bsm[0].setTextSize(26f * scx);
+    };
     sv.fit = (vh, vw) -> {
-      // the card spans the full screen; the floating header and player stay clear of the text
-      int ot = overlayTop(), ob = overlayBottom();
-      int sig = vh * 100003 + ot * 251 + ob;
+      // the card spans the full screen; the floating header and player stay clear of the text.
+      // the page itself fills the screen: the text scales up or down until the page uses the
+      // available height, then any slack is spread as extra line spacing. no line may exceed
+      // the text width, so nothing ever clips at the edges.
+      // fixed layout: font size and line breaks are computed once for the full screen and
+      // never move when the header or player show, hide or expand; overlays float on top.
+      int ot = fixedTop(), ob = fixedBottom();
+      int sig = vh;
       if (fittedSig[0] == sig) return;
       int padT = Ui.dp(14) + ot, padB = Ui.dp(14) + ob;
-      if (c.getPaddingTop() != padT || c.getPaddingBottom() != padB) c.setPadding(Ui.dp(18), padT, Ui.dp(18), padB);
-      float sc = 1f;
+      if (c.getPaddingTop() != padT || c.getPaddingBottom() != padB) c.setPadding(Ui.dp(20), padT, Ui.dp(20), padB);
       int cw = View.MeasureSpec.makeMeasureSpec(vw - w.getPaddingLeft() - w.getPaddingRight(), View.MeasureSpec.EXACTLY);
-      int avail = vh - w.getPaddingTop() - w.getPaddingBottom() - ot - ob;
-      for (int i = 0; i < 6; i++) {
-        v.setTextSize(fsp * sc);
-        v.setLineSpacing(0f, 1.15f - 0.3f * (1f - sc));
-        if (bsm[0] != null) bsm[0].setTextSize(26f * sc);
+      int textW = vw - w.getPaddingLeft() - w.getPaddingRight() - c.getPaddingLeft() - c.getPaddingRight();
+      v.setWidth(textW);
+      int avail = vh - w.getPaddingTop() - w.getPaddingBottom();
+      float lo = 0.3f, hi = 2.5f;
+      for (int i = 0; i < 14; i++) {
+        float mid = (lo + hi) / 2f;
+        applyScale.apply(mid);
         c.measure(cw, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-        if (c.getMeasuredHeight() <= avail + ot + ob) break;
-        sc = Math.max(0.5f, sc * Math.max((float) (avail + ot + ob) / c.getMeasuredHeight(), 0.8f));
+        if (c.getMeasuredHeight() <= avail) lo = mid; else hi = mid;
+      }
+      float sc = lo;
+      applyScale.apply(sc);
+      for (int i = 0; i < 4 && v.maxLineW() > textW + 1; i++) { sc *= 0.97f; applyScale.apply(sc); }
+      c.measure(cw, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+      int slack = avail - c.getMeasuredHeight();
+      if (slack > 0 && v.lineCount() > 1) {
+        float add = Math.min(slack / (float) (v.lineCount() + 1), v.lineH() * 0.9f);
+        if (add > 0.5f) {
+          v.setSpacingAdd(add);
+          c.measure(cw, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+          if (c.getMeasuredHeight() > avail) v.setSpacingAdd(0f);
+        }
       }
       fittedSig[0] = sig;
     };
@@ -1289,16 +1362,16 @@ final class SurahScreen {
   /** Page-style mushaf view (continuous text per mushaf page) vs one card per ayah. */
   boolean pageOn() { return a.store.pageMode() && Mushaf.starts != null && ayahs != null; }
 
-  /** Space the floating header and player cover in page mode: the page card spans the full
-   *  screen behind them, and this keeps the text itself clear of them. */
-  int overlayTop() {
-    if (zen || headBar == null || headBar.getVisibility() != View.VISIBLE || !pageOn()) return 0;
-    int h = headBar.getHeight();
+  /** Fixed safe margins for page mode: where the header and the collapsed player sit. The page
+   *  layout never changes when overlays show, hide or expand; these reserve enough room that no
+   *  text is permanently hidden behind them. */
+  int fixedTop() {
+    int h = headBar != null ? headBar.getHeight() : 0;
     return h > 0 ? h : Ui.dp(108);
   }
-  int overlayBottom() {
-    if (zen || !pageOn()) return 0;
-    return lastPad;
+  int fixedBottom() {
+    int h = collapsed && player != null && player.getHeight() > 0 ? player.getHeight() : BAR_H + Ui.dp(30) + safePad();
+    return h + Ui.dp(24);
   }
 
   /** Adapter position of the row holding cur, in whichever view mode is active. */

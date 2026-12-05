@@ -892,6 +892,10 @@ final class SurahScreen {
     dl.bottomMargin = Ui.dp(10);
     c.addView(dv, dl);
 
+    // on short pages the text block centers vertically between the header and the page number
+    View topSpacer = new View(a);
+    c.addView(topSpacer, new LinearLayout.LayoutParams(1, 0, 1f));
+
     // basmala line inside the first page of the surah (surah 1 already has it as ayah 1; surah 9 has none)
     if (basmala && page == Mushaf.firstPage(n)) {
       TextView bsm = Ui.tv(a, "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ", 26, PAGE_GOLD, true);

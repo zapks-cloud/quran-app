@@ -10,7 +10,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 final class Api {
-  static final String BASE = "https://api.alquran.cloud/v1";
+  static String BASE = "https://api.alquran.cloud/v1";
   static final String[] RECITER_IDS = {"ar.alafasy", "ar.husary", "ar.minshawi", "ar.abdulbasitmurattal", "ar.abdurrahmaansudais"};
   static final String[] RECITER_NAMES = {"مشاري العفاسي", "محمود خليل الحصري", "محمد صديق المنشاوي", "عبد الباسط عبد الصمد (مرتل)", "عبد الرحمن السديس"};
 
@@ -75,6 +75,9 @@ final class Api {
         if (out.length == Surahs.AYAHS[n - 1]) { tafsirCache.put(key, out); return out; }
       } catch (Exception ignored) { }
     }
+    // bundled in the APK: both tafsir editions, always available without internet
+    String[] b = readAsset("tafsir/" + ed + "_" + n + ".json", n);
+    if (b != null) { tafsirCache.put(key, b); return b; }
     JSONArray a = ayahList("/surah/" + n + "/" + ed);
     String[] out = new String[a.length()];
     JSONArray save = new JSONArray();
@@ -125,15 +128,56 @@ final class Api {
     return a;
   }
 
+  /** App context, set by MainActivity: reads the Quran text and tafsir bundled in the APK. */
+  static android.content.Context ctx;
   /** Folder for saved surah text (works offline for surahs read before). */
   static java.io.File textDir;
   /** Surahs served from the saved copy because the network failed. */
   final java.util.Set<Integer> offline = new java.util.HashSet<>();
 
+  /** A bundled per-surah JSON array (Quran text or tafsir), or null when missing/unreadable. */
+  private static String[] readAsset(String name, int n) {
+    if (ctx == null) return null;
+    try {
+      java.io.InputStream in = ctx.getAssets().open(name);
+      java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+      byte[] buf = new byte[8192];
+      int r;
+      while ((r = in.read(buf)) > 0) bos.write(buf, 0, r);
+      in.close();
+      JSONArray a = new JSONArray(new String(bos.toByteArray(), "UTF-8"));
+      if (a.length() != Surahs.AYAHS[n - 1]) return null;
+      String[] out = new String[a.length()];
+      for (int i = 0; i < out.length; i++) out[i] = a.optString(i, "");
+      return out;
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
   /** index 0 = ayah 1 */
   synchronized String[] surahText(int n) throws Exception {
     String[] c = text.get(n);
     if (c != null) return c;
+    // disk copy from a previous session
+    java.io.File f0 = textDir == null ? null : new java.io.File(textDir, n + ".json");
+    if (f0 != null && f0.isFile()) {
+      try {
+        JSONArray a = new JSONArray(new String(java.nio.file.Files.readAllBytes(f0.toPath()), "UTF-8"));
+        if (a.length() == Surahs.AYAHS[n - 1]) {
+          String[] sv = new String[a.length()];
+          for (int i = 0; i < sv.length; i++) sv[i] = a.optString(i, "");
+          text.put(n, sv);
+          return sv;
+        }
+      } catch (Exception ignored) { }
+    }
+    // bundled in the APK: the whole Quran, always available without internet
+    String[] b = readAsset("quran/" + n + ".json", n);
+    if (b != null) {
+      text.put(n, b);
+      return b;
+    }
     String[] out;
     try {
       JSONArray a = ayahList("/surah/" + n + "/quran-uthmani");
@@ -227,7 +271,14 @@ final class Api {
   synchronized java.util.List<String[]> juz(int n) throws Exception {
     java.util.List<String[]> c = juzCache.get(n);
     if (c != null) return c;
-    JSONObject j = new JSONObject(httpGet(BASE + "/juz/" + n + "/quran-uthmani"));
+    JSONObject j;
+    try {
+      j = new JSONObject(httpGet(BASE + "/juz/" + n + "/quran-uthmani"));
+    } catch (Exception net) {
+      java.util.List<String[]> o = juzOffline(n);
+      juzCache.put(n, o);
+      return o;
+    }
     JSONArray a = j.getJSONObject("data").getJSONArray("ayahs");
     if (a.length() == 0) throw new Exception("empty");
     java.util.List<String[]> out = new java.util.ArrayList<>();
@@ -240,6 +291,21 @@ final class Api {
       out.add(new String[] {String.valueOf(sn), String.valueOf(in), t});
     }
     juzCache.put(n, out);
+    return out;
+  }
+
+  /** Offline juz listing: same rows, built from the bundled surah text when the network is down. */
+  private java.util.List<String[]> juzOffline(int n) throws Exception {
+    java.util.List<String[]> out = new java.util.ArrayList<>();
+    for (int sn = 1; sn <= 114; sn++) {
+      int cnt = Surahs.AYAHS[sn - 1];
+      int lo = -1, hi = -1;
+      for (int ay = 1; ay <= cnt; ay++) if (Mushaf.juzOf(sn, ay) == n) { if (lo < 0) lo = ay; hi = ay; }
+      if (lo < 0) continue;
+      String[] t = surahText(sn);
+      for (int ay = lo; ay <= hi; ay++) out.add(new String[] {String.valueOf(sn), String.valueOf(ay), t[ay - 1]});
+    }
+    if (out.isEmpty()) throw new Exception("empty");
     return out;
   }
 }

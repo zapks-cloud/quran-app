@@ -65,6 +65,7 @@ public class MainActivity extends Activity {
     store = new Store(this);
     Arabic.latin = store.latin();
     Api.tafsirDir = new File(getFilesDir(), "tafsir");
+    Api.ctx = getApplicationContext();
     Api.textDir = new File(getFilesDir(), "text");
     Ui.dark = store.dark();
     try {

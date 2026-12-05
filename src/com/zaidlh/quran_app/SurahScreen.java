@@ -117,8 +117,8 @@ final class SurahScreen {
   void applyPlayerPad() {
     if (player == null) return;
     int bi = safePad();
-    int want = Ui.dp(12) + bi;
-    if (player.getPaddingBottom() != want) player.setPadding(Ui.dp(16), Ui.dp(6), Ui.dp(16), want);
+    int want = Ui.dp(8) + bi;
+    if (player.getPaddingBottom() != want) player.setPadding(Ui.dp(14), Ui.dp(4), Ui.dp(14), want);
     updateListPad();
   }
 
@@ -141,29 +141,29 @@ final class SurahScreen {
     head.setOrientation(LinearLayout.VERTICAL);
     head.setBackgroundColor(Ui.barSolid());
     head.setElevation(Ui.dp(4));
-    head.setPadding(Ui.dp(16), Ui.dp(8), Ui.dp(16), Ui.dp(10));
+    head.setPadding(Ui.dp(12), Ui.dp(4), Ui.dp(12), Ui.dp(6));
     LinearLayout hr = new LinearLayout(a);
     hr.setGravity(Gravity.CENTER_VERTICAL);
-    FrameLayout back = Ui.barButton(a, R.drawable.ic_back, 48);
+    FrameLayout back = Ui.roundButton(a, R.drawable.ic_back, Ui.onBar(), Ui.withAlpha(Ui.WHITE, 0.14f), 40, 20);
     back.getChildAt(0).setScaleX(-1f);
     back.setContentDescription("رجوع");
     back.setOnClickListener(v -> a.closeSurah());
-    LinearLayout.LayoutParams bkl = new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(48));
-    bkl.setMarginEnd(Ui.dp(24));
+    LinearLayout.LayoutParams bkl = new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40));
+    bkl.setMarginEnd(Ui.dp(12));
     hr.addView(back, bkl);
-    TextView title = Ui.tv(a, "سورة " + Surahs.NAMES[n - 1], 26, Ui.onBar(), true);
+    TextView title = Ui.tv(a, "سورة " + Surahs.NAMES[n - 1], 21, Ui.onBar(), true);
     title.setGravity(Gravity.CENTER);
     hr.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    TextView jump = Ui.ui(a, "انتقال", 14, Ui.onBar(), true);
+    TextView jump = Ui.ui(a, "انتقال", 12, Ui.onBar(), true);
     jump.setGravity(Gravity.CENTER);
-    jump.setBackground(Ui.rect(Ui.withAlpha(Ui.WHITE, 0.14f), 22, 0, 0));
-    jump.setPadding(Ui.dp(14), 0, Ui.dp(14), 0);
-    jump.setMinWidth(Ui.dp(72));
+    jump.setBackground(Ui.rect(Ui.withAlpha(Ui.WHITE, 0.14f), 18, 0, 0));
+    jump.setPadding(Ui.dp(10), 0, Ui.dp(10), 0);
+    jump.setMinWidth(Ui.dp(60));
     jump.setClickable(true);
     jump.setContentDescription("انتقال إلى آية");
     jump.setOnClickListener(v -> jumpDialog());
     Ui.press(jump);
-    hr.addView(jump, new LinearLayout.LayoutParams(-2, Ui.dp(44)));
+    hr.addView(jump, new LinearLayout.LayoutParams(-2, Ui.dp(34)));
     head.addView(hr);
     info = new LinearLayout(a);
     info.setGravity(Gravity.CENTER);
@@ -239,7 +239,7 @@ final class SurahScreen {
     pg.setCornerRadii(new float[] {r, r, r, r, 0, 0, 0, 0});
     player.setBackground(pg);
     player.setElevation(Ui.dp(12));
-    player.setPadding(Ui.dp(16), Ui.dp(6), Ui.dp(16), Ui.dp(12));
+    player.setPadding(Ui.dp(14), Ui.dp(4), Ui.dp(14), Ui.dp(8));
     body.addView(player, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
     player.addOnLayoutChangeListener((v, l, tp, rr, bb, ol, ot, or2, ob) -> updateListPad());
 
@@ -263,17 +263,17 @@ final class SurahScreen {
     // collapsed (mini) bar: surah name, round play, tap anywhere to open
     miniRow = new LinearLayout(a);
     miniRow.setGravity(Gravity.CENTER_VERTICAL);
-    miniStatus = Ui.tv(a, "سورة " + Surahs.NAMES[n - 1], 18, Ui.onBar(), true);
+    miniStatus = Ui.tv(a, "سورة " + Surahs.NAMES[n - 1], 15, Ui.onBar(), true);
     miniStatus.setMaxLines(1);
     miniRow.addView(miniStatus, new LinearLayout.LayoutParams(0, -2, 1f));
-    miniPlayCircle = Ui.roundButton(a, R.drawable.ic_play, Ui.ON_PRIMARY, Ui.PRIMARY, 48);
+    miniPlayCircle = Ui.roundButton(a, R.drawable.ic_play, Ui.ON_PRIMARY, Ui.PRIMARY, 40, 20);
     miniPlayCircle.setOnClickListener(v -> toggle());
     miniPlayIcon = (android.widget.ImageView) miniPlayCircle.getChildAt(0);
-    android.widget.ImageView expand = Ui.icon(a, R.drawable.ic_up, 24, Ui.onBar());
-    LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(48));
-    mlp.setMargins(Ui.dp(6), 0, Ui.dp(10), 0);
+    android.widget.ImageView expand = Ui.icon(a, R.drawable.ic_up, 20, Ui.onBar());
+    LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40));
+    mlp.setMargins(Ui.dp(4), 0, Ui.dp(8), 0);
     miniRow.addView(miniPlayCircle, mlp);
-    miniRow.addView(expand, new LinearLayout.LayoutParams(Ui.dp(24), Ui.dp(24)));
+    miniRow.addView(expand, new LinearLayout.LayoutParams(Ui.dp(20), Ui.dp(20)));
     miniRow.setClickable(true);
     miniRow.setContentDescription("توسيع");
     miniRow.setOnClickListener(v -> setCollapsed(false));
@@ -285,10 +285,10 @@ final class SurahScreen {
     top.setGravity(Gravity.CENTER_VERTICAL);
     LinearLayout tcol = new LinearLayout(a);
     tcol.setOrientation(LinearLayout.VERTICAL);
-    tcol.addView(Ui.tv(a, "سورة " + Surahs.NAMES[n - 1], 18, Ui.onBar(), true));
+    tcol.addView(Ui.tv(a, "سورة " + Surahs.NAMES[n - 1], 15, Ui.onBar(), true));
     LinearLayout srow = new LinearLayout(a);
     srow.setGravity(Gravity.CENTER_VERTICAL);
-    status = Ui.ui(a, "", 14, Ui.onBarSub(), false);
+    status = Ui.ui(a, "", 12, Ui.onBarSub(), false);
     status.setMaxLines(1);
     srow.addView(status);
     statusSpin = new ProgressBar(a);
@@ -299,30 +299,30 @@ final class SurahScreen {
     srow.addView(statusSpin, ssl);
     tcol.addView(srow);
     top.addView(tcol, new LinearLayout.LayoutParams(0, -2, 1f));
-    FrameLayout fold = Ui.roundButton(a, R.drawable.ic_down, Ui.onBar(), soft, 44);
+    FrameLayout fold = Ui.roundButton(a, R.drawable.ic_down, Ui.onBar(), soft, 36, 18);
     fold.setContentDescription("طيّ");
     fold.setOnClickListener(v -> setCollapsed(true));
-    top.addView(fold, new LinearLayout.LayoutParams(Ui.dp(44), Ui.dp(44)));
+    top.addView(fold, new LinearLayout.LayoutParams(Ui.dp(36), Ui.dp(36)));
     fullBox.addView(top);
     // 1) reciter selector, full width, at the top of the controls
     reciterBtn = new LinearLayout(a);
     reciterBtn.setGravity(Gravity.CENTER);
-    reciterBtn.setBackground(Ui.rect(bsoft, 24, 0, 0));
-    reciterBtn.setPadding(Ui.dp(12), 0, Ui.dp(12), 0);
+    reciterBtn.setBackground(Ui.rect(bsoft, 18, 0, 0));
+    reciterBtn.setPadding(Ui.dp(10), 0, Ui.dp(10), 0);
     reciterBtn.setClickable(true);
-    reciterTx = Ui.ui(a, "", 14, Ui.onBar(), true);
+    reciterTx = Ui.ui(a, "", 13, Ui.onBar(), true);
     reciterTx.setMaxLines(1);
     reciterTx.setEllipsize(android.text.TextUtils.TruncateAt.END);
     reciterTx.setGravity(Gravity.CENTER);
     reciterBtn.addView(reciterTx, new LinearLayout.LayoutParams(0, -2, 1f));
-    LinearLayout.LayoutParams arl = new LinearLayout.LayoutParams(Ui.dp(18), Ui.dp(18));
+    LinearLayout.LayoutParams arl = new LinearLayout.LayoutParams(Ui.dp(16), Ui.dp(16));
     arl.setMarginStart(Ui.dp(4));
-    reciterBtn.addView(Ui.icon(a, R.drawable.ic_down, 18, Ui.onBar()), arl);
+    reciterBtn.addView(Ui.icon(a, R.drawable.ic_down, 16, Ui.onBar()), arl);
     reciterBtn.setContentDescription("اختيار القارئ");
     reciterBtn.setOnClickListener(v -> pickReciter());
     Ui.press(reciterBtn);
-    LinearLayout.LayoutParams rl0 = new LinearLayout.LayoutParams(-1, Ui.dp(44));
-    rl0.topMargin = Ui.dp(10);
+    LinearLayout.LayoutParams rl0 = new LinearLayout.LayoutParams(-1, Ui.dp(36));
+    rl0.topMargin = Ui.dp(6);
     fullBox.addView(reciterBtn, rl0);
 
     // 2) icon-only extras: repeat, speed, sleep timer
@@ -350,36 +350,36 @@ final class SurahScreen {
       cycleSleep();
       Ui.toast(a, sleepMin == 0 ? "مؤقت النوم: إيقاف" : "مؤقت النوم: " + Arabic.toAr(sleepMin) + " دقيقة");
     });
-    LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(48));
-    xl.setMargins(Ui.dp(14), 0, Ui.dp(14), 0);
+    LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40));
+    xl.setMargins(Ui.dp(10), 0, Ui.dp(10), 0);
     rowx.addView(repeatB, xl);
     rowx.addView(speedB, xl);
     rowx.addView(sleepB, xl);
     rowx.addView(dlB, xl);
-    LinearLayout.LayoutParams rxl = new LinearLayout.LayoutParams(-1, Ui.dp(48));
-    rxl.topMargin = Ui.dp(12);
+    LinearLayout.LayoutParams rxl = new LinearLayout.LayoutParams(-1, Ui.dp(40));
+    rxl.topMargin = Ui.dp(6);
     fullBox.addView(rowx, rxl);
 
     // 3) previous / play the whole surah / next
     LinearLayout row = new LinearLayout(a);
     row.setGravity(Gravity.CENTER);
-    prevB = Ui.roundButton(a, R.drawable.ic_prev, Ui.onBar(), soft, 48);
-    nextB = Ui.roundButton(a, R.drawable.ic_next, Ui.onBar(), soft, 48);
+    prevB = Ui.roundButton(a, R.drawable.ic_prev, Ui.onBar(), soft, 42, 22);
+    nextB = Ui.roundButton(a, R.drawable.ic_next, Ui.onBar(), soft, 42, 22);
     prevB.setContentDescription("السورة السابقة");
     nextB.setContentDescription("السورة التالية");
-    playCircle = Ui.roundButton(a, R.drawable.ic_play, Ui.ON_PRIMARY, Ui.PRIMARY, 64);
+    playCircle = Ui.roundButton(a, R.drawable.ic_play, Ui.ON_PRIMARY, Ui.PRIMARY, 54, 28);
     playCircle.setContentDescription("تشغيل السورة كاملة");
     playIcon = (android.widget.ImageView) playCircle.getChildAt(0);
     prevB.setOnClickListener(v -> step(-1));
     nextB.setOnClickListener(v -> step(1));
     playCircle.setOnClickListener(v -> toggle());
-    LinearLayout.LayoutParams l48 = new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(48));
-    l48.setMargins(Ui.dp(18), 0, Ui.dp(18), 0);
+    LinearLayout.LayoutParams l48 = new LinearLayout.LayoutParams(Ui.dp(42), Ui.dp(42));
+    l48.setMargins(Ui.dp(14), 0, Ui.dp(14), 0);
     row.addView(prevB, l48);
-    row.addView(playCircle, new LinearLayout.LayoutParams(Ui.dp(64), Ui.dp(64)));
+    row.addView(playCircle, new LinearLayout.LayoutParams(Ui.dp(54), Ui.dp(54)));
     row.addView(nextB, l48);
-    LinearLayout.LayoutParams rwl = new LinearLayout.LayoutParams(-1, Ui.dp(64));
-    rwl.topMargin = Ui.dp(12);
+    LinearLayout.LayoutParams rwl = new LinearLayout.LayoutParams(-1, Ui.dp(54));
+    rwl.topMargin = Ui.dp(8);
     fullBox.addView(row, rwl);
 
     player.addView(fullBox);
@@ -389,7 +389,7 @@ final class SurahScreen {
 
   FrameLayout extraIcon(int res, String desc) {
     FrameLayout f = new FrameLayout(a);
-    f.addView(Ui.icon(a, res, 24, Ui.onBar()), new FrameLayout.LayoutParams(Ui.dp(24), Ui.dp(24), Gravity.CENTER));
+    f.addView(Ui.icon(a, res, 20, Ui.onBar()), new FrameLayout.LayoutParams(Ui.dp(20), Ui.dp(20), Gravity.CENTER));
     f.setContentDescription(desc);
     f.setClickable(true);
     Ui.press(f);
@@ -406,10 +406,10 @@ final class SurahScreen {
       dlB.addView(dlProg, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
       dlB.setBackground(Ui.oval(Ui.PRIMARY, 0, 0));
     } else if (AudioDl.has(a, rc.id, n)) {
-      dlB.addView(Ui.icon(a, R.drawable.ic_download, 24, Ui.GOLD), new FrameLayout.LayoutParams(Ui.dp(24), Ui.dp(24), Gravity.CENTER));
+      dlB.addView(Ui.icon(a, R.drawable.ic_download, 20, Ui.GOLD), new FrameLayout.LayoutParams(Ui.dp(20), Ui.dp(20), Gravity.CENTER));
       dlB.setBackground(Ui.oval(Ui.withAlpha(Ui.GOLD, 0.18f), 0, 0));
     } else {
-      dlB.addView(Ui.icon(a, R.drawable.ic_download, 24, Ui.onBar()), new FrameLayout.LayoutParams(Ui.dp(24), Ui.dp(24), Gravity.CENTER));
+      dlB.addView(Ui.icon(a, R.drawable.ic_download, 20, Ui.onBar()), new FrameLayout.LayoutParams(Ui.dp(20), Ui.dp(20), Gravity.CENTER));
       dlB.setBackground(Ui.oval(Ui.withAlpha(Ui.PRIMARY, 0.18f), 0, 0));
     }
   }
@@ -460,7 +460,7 @@ final class SurahScreen {
     ((android.widget.ImageView) f.getChildAt(0)).setColorFilter(on ? Ui.ON_PRIMARY : Ui.onBar());
   }
 
-  final int BAR_H = Ui.dp(24);
+  final int BAR_H = Ui.dp(16);
 
   // ---------- skeleton ----------
   final class Skeleton extends View {
@@ -605,10 +605,10 @@ final class SurahScreen {
     if (footer == null || fullBox == null || player == null) return;
     int w = body.getWidth() > 0 ? body.getWidth() : a.getResources().getDisplayMetrics().widthPixels;
     fullBox.measure(View.MeasureSpec.makeMeasureSpec(w - Ui.dp(32), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-    int expanded = fullBox.getMeasuredHeight() + BAR_H + Ui.dp(6) + Ui.dp(12) + safePad();
+    int expanded = fullBox.getMeasuredHeight() + BAR_H + Ui.dp(4) + Ui.dp(8) + safePad();
     if (!collapsed && player.getHeight() > maxExpandedH) maxExpandedH = player.getHeight();
     // reserve only what the player actually occupies: the mini bar when collapsed, the full panel when expanded
-    int h = collapsed ? (player.getHeight() > 0 ? player.getHeight() : BAR_H + Ui.dp(30) + safePad())
+    int h = collapsed ? (player.getHeight() > 0 ? player.getHeight() : BAR_H + Ui.dp(24) + safePad())
         : Math.max(Math.max(expanded, maxExpandedH), player.getHeight());
     int pad = h + Ui.dp(24);
     ViewGroup.LayoutParams lp = footer.getLayoutParams();
@@ -1370,7 +1370,7 @@ final class SurahScreen {
     return h > 0 ? h : Ui.dp(108);
   }
   int fixedBottom() {
-    int h = collapsed && player != null && player.getHeight() > 0 ? player.getHeight() : BAR_H + Ui.dp(30) + safePad();
+    int h = collapsed && player != null && player.getHeight() > 0 ? player.getHeight() : BAR_H + Ui.dp(24) + safePad();
     return h + Ui.dp(24);
   }
 

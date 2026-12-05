@@ -517,10 +517,15 @@ final class Ui {
 
   /** Round icon button. */
   static android.widget.FrameLayout roundButton(Context c, int res, int iconColor, int fill, int sizeDp) {
+    return roundButton(c, res, iconColor, fill, sizeDp, sizeDp >= 56 ? 32 : 24);
+  }
+
+  /** Round icon button with an explicit icon size. */
+  static android.widget.FrameLayout roundButton(Context c, int res, int iconColor, int fill, int sizeDp, int iconDp) {
     android.widget.FrameLayout f = new android.widget.FrameLayout(c);
     f.setBackground(oval(fill, 0, 0));
-    android.widget.ImageView i = icon(c, res, sizeDp >= 56 ? 32 : 24, iconColor);
-    int ic = sizeDp >= 56 ? 32 : 24;
+    android.widget.ImageView i = icon(c, res, iconDp, iconColor);
+    int ic = iconDp;
     android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(dp(ic), dp(ic), Gravity.CENTER);
     f.addView(i, lp);
     f.setClickable(true);

@@ -66,6 +66,7 @@ public class MainActivity extends Activity {
     Arabic.latin = store.latin();
     Api.tafsirDir = new File(getFilesDir(), "tafsir");
     Api.ctx = getApplicationContext();
+    setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
     Api.textDir = new File(getFilesDir(), "text");
     Ui.dark = store.dark();
     try {
@@ -169,18 +170,13 @@ public class MainActivity extends Activity {
     for (String id : Notifs.IDS) if (store.nOn(id)) anyOn = true;
     store.setFlag("notif_intro");
     if (anyOn && notifsOn()) return;
-    int theme = Ui.dark ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert;
-    android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this, theme)
-        .setTitle("تفعيل الإشعارات؟")
-        .setMessage("يمكن للتطبيق تذكيرك بأذكار الصباح والمساء وبوردك اليومي، وإظهار أزرار التلاوة وإشعار التحديثات. هل تريد تفعيل تذكيرات الصباح والمساء والورد الآن؟ يمكنك تغيير ذلك لاحقاً من الإعدادات.")
-        .setPositiveButton("تفعيل", (dd, w) -> {
+    Ui.confirm(this, R.drawable.ic_clock, "تفعيل الإشعارات؟",
+        "يمكن للتطبيق تذكيرك بأذكار الصباح والمساء وبوردك اليومي، وإظهار أزرار التلاوة وإشعار التحديثات. هل تريد تفعيل تذكيرات الصباح والمساء والورد الآن؟ يمكنك تغيير ذلك لاحقاً من الإعدادات.",
+        "تفعيل", "ليس الآن", () -> {
           store.setNOn("morning", true); store.setNOn("evening", true); store.setNOn("wird", true);
           Notifs.scheduleAll(this);
           askNotifications();
-        })
-        .setNegativeButton("ليس الآن", null)
-        .create();
-    dlg.show();
+        });
   }
 
   void bars(int navColor) {

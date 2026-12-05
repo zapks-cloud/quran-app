@@ -431,20 +431,25 @@ final class SurahScreen {
       });
       return;
     }
-    Ui.toast(a, "بدأ تحميل السورة للاستماع بلا إنترنت");
+    if (!Ui.online(a)) { Ui.noInternet(a); return; }
     renderDl();
+    final Ui.Prog pd = Ui.downloadDialog(a, "تحميل سورة " + Surahs.NAMES[n - 1], () -> AudioDl.cancel(rc.id, n));
+    final String slab = "سورة " + Surahs.NAMES[n - 1] + " · " + Arabic.toAr(Surahs.AYAHS[n - 1]) + " آية";
+    pd.progress(0, slab);
     AudioDl.download(a, rc.id, n, Reciters.fileUrl(rc, n), new AudioDl.Cb() {
       public void progress(final long got, final long total) {
         a.ui.post(() -> {
-          if (destroyed || dlProg == null || !AudioDl.isActive(rc.id, n)) return;
-          dlProg.setText(total > 0 ? Arabic.toAr((int) (got * 100 / total)) + "٪" : AudioDl.fmt(got));
+          if (destroyed) return;
+          if (dlProg != null && AudioDl.isActive(rc.id, n)) dlProg.setText(total > 0 ? Arabic.toAr((int) (got * 100 / total)) + "٪" : AudioDl.fmt(got));
+          pd.progress(total > 0 ? (int) (got * 100 / total) : 0, slab + (total > 0 ? "" : " · " + AudioDl.fmt(got)));
         });
       }
       public void done(final boolean ok) {
         a.ui.post(() -> {
-          if (destroyed) return;
+          if (destroyed) { pd.close(); return; }
           renderDl();
-          Ui.toast(a, ok ? "اكتمل التحميل، تعمل السورة الآن بلا إنترنت" : "تعذّر التحميل، تحقق من الاتصال");
+          if (ok) pd.done("اكتمل التحميل، تعمل السورة الآن بلا إنترنت");
+          else pd.error("تعذّر التحميل، تحقق من الاتصال", () -> { pd.close(); toggleDownload(); });
         });
       }
     });
@@ -608,8 +613,9 @@ final class SurahScreen {
     int pad = h + Ui.dp(24);
     ViewGroup.LayoutParams lp = footer.getLayoutParams();
     if (lp.height != pad) { lp.height = pad; footer.setLayoutParams(lp); list.requestLayout(); }
+    boolean padChanged = lastPad != pad;
     lastPad = pad;
-    if (pager != null && !zen) pager.setPadding(0, 0, 0, pad);
+    if (pager != null && pageOn() && padChanged) pager.requestLayout(); // re-fit the page around the new player height
     if (backFab != null) {
       FrameLayout.LayoutParams fl = (FrameLayout.LayoutParams) backFab.getLayoutParams();
       int bm = zen ? Ui.dp(24) : pad;
@@ -629,14 +635,26 @@ final class SurahScreen {
     backFab.setVisibility(show ? View.VISIBLE : View.GONE);
   }
 
-  /** Shows the pager in page mode, the ayah list otherwise. */
+  /** Shows the pager in page mode, the ayah list otherwise. In page mode the header floats
+   *  over the page (which fills the whole screen); in list mode it sits back in the column. */
   void applyMode() {
     if (pager == null || list == null) return;
     if (pageOn()) {
+      if (headBar != null && headBar.getParent() == root) {
+        root.removeView(headBar);
+        body.addView(headBar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        headBar.setBackgroundColor(Ui.bar());
+      }
+      pager.setPadding(0, 0, 0, 0);
       list.setVisibility(View.GONE);
       pager.setVisibility(View.VISIBLE);
       pager.setPage(curPageIndex(), false);
     } else {
+      if (headBar != null && headBar.getParent() == body) {
+        body.removeView(headBar);
+        root.addView(headBar, 0);
+        headBar.setBackgroundColor(Ui.barSolid());
+      }
       pager.setVisibility(View.GONE);
       list.setVisibility(View.VISIBLE);
     }
@@ -653,11 +671,10 @@ final class SurahScreen {
     if (z) {
       oldSysUi = d.getSystemUiVisibility();
       d.setSystemUiVisibility(oldSysUi | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-      if (pager != null) pager.setPadding(0, 0, 0, 0);
     } else if (oldSysUi >= 0) {
       d.setSystemUiVisibility(oldSysUi);
-      if (pager != null) pager.setPadding(0, 0, 0, lastPad);
     }
+    if (pager != null && pageOn()) pager.requestLayout();
     updateListPad();
     updateBackFab();
   }
@@ -1038,21 +1055,26 @@ final class SurahScreen {
     w.addView(c);
     PageScroll sv = new PageScroll(a);
     sv.addView(w);
-    final int[] fittedVh = {0};
+    final int[] fittedSig = {-1};
     sv.fit = (vh, vw) -> {
-      if (fittedVh[0] == vh) return;
+      // the card spans the full screen; the floating header and player stay clear of the text
+      int ot = overlayTop(), ob = overlayBottom();
+      int sig = vh * 100003 + ot * 251 + ob;
+      if (fittedSig[0] == sig) return;
+      int padT = Ui.dp(14) + ot, padB = Ui.dp(14) + ob;
+      if (c.getPaddingTop() != padT || c.getPaddingBottom() != padB) c.setPadding(Ui.dp(18), padT, Ui.dp(18), padB);
       float sc = 1f;
       int cw = View.MeasureSpec.makeMeasureSpec(vw - w.getPaddingLeft() - w.getPaddingRight(), View.MeasureSpec.EXACTLY);
-      int avail = vh - w.getPaddingTop() - w.getPaddingBottom();
+      int avail = vh - w.getPaddingTop() - w.getPaddingBottom() - ot - ob;
       for (int i = 0; i < 6; i++) {
         v.setTextSize(fsp * sc);
         v.setLineSpacing(0f, 1.15f - 0.3f * (1f - sc));
         if (bsm[0] != null) bsm[0].setTextSize(26f * sc);
         c.measure(cw, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-        if (c.getMeasuredHeight() <= avail) break;
-        sc = Math.max(0.5f, sc * Math.max((float) avail / c.getMeasuredHeight(), 0.8f));
+        if (c.getMeasuredHeight() <= avail + ot + ob) break;
+        sc = Math.max(0.5f, sc * Math.max((float) (avail + ot + ob) / c.getMeasuredHeight(), 0.8f));
       }
-      fittedVh[0] = vh;
+      fittedSig[0] = sig;
     };
     // a tap on the page (outside an ayah, whose span consumes it) toggles immersive full-screen reading
     View.OnClickListener zenTap = x -> setZen(!zen);
@@ -1065,9 +1087,45 @@ final class SurahScreen {
     return ayahs[k] + "\n[سورة " + Surahs.NAMES[n - 1] + " : " + Arabic.toAr(k + 1) + "]";
   }
 
+  /** The ayah card: branded dialog with the ayah number in a gold ring, an Amiri excerpt, and icon actions. */
   void ayahMenu(final int k) {
     final boolean bm = a.store.isBookmarked(n, k + 1);
-    Ui.menu(a, "الآية " + Arabic.toAr(k + 1), new String[] {"نسخ الآية", "مشاركة الآية", bm ? "إزالة العلامة" : "حفظ علامة"}, new Runnable[] {
+    LinearLayout box = Ui.dlgCard(a);
+    box.setGravity(Gravity.CENTER_HORIZONTAL);
+
+    // ayah number inside a gold double ring, like the page markers
+    FrameLayout ring = new FrameLayout(a);
+    android.graphics.drawable.GradientDrawable rg = new android.graphics.drawable.GradientDrawable();
+    rg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+    rg.setColor(Ui.withAlpha(Ui.GOLD, 0.10f));
+    rg.setStroke(Ui.dp(1.4f), Ui.withAlpha(Ui.GOLD_LINE, 0.9f));
+    ring.setBackground(rg);
+    TextView num = Ui.tv(a, Arabic.toAr(k + 1), 24, Ui.GOLD, true);
+    ring.addView(num, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+    box.addView(ring, new LinearLayout.LayoutParams(Ui.dp(64), Ui.dp(64)));
+
+    TextView st = Ui.tv(a, "الآية " + Arabic.toAr(k + 1) + " · سورة " + Surahs.NAMES[n - 1], 15, Ui.goldText(), true);
+    st.setGravity(Gravity.CENTER);
+    st.setPadding(0, Ui.dp(10), 0, Ui.dp(4));
+    box.addView(st);
+    box.addView(Ui.ornament(a));
+
+    // the ayah itself in Amiri, as a quiet quote card
+    TextView ay = Ui.tv(a, ayahs[k], 17, Ui.text(), false);
+    ay.setGravity(Gravity.CENTER);
+    ay.setLineSpacing(0, 1.4f);
+    ay.setMaxLines(4);
+    ay.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    ay.setBackground(Ui.rect(Ui.withAlpha(Ui.PRIMARY, 0.10f), 14, 0, 0));
+    ay.setPadding(Ui.dp(14), Ui.dp(12), Ui.dp(14), Ui.dp(12));
+    LinearLayout.LayoutParams ayl = new LinearLayout.LayoutParams(-1, -2);
+    ayl.topMargin = Ui.dp(12);
+    box.addView(ay, ayl);
+
+    final android.app.Dialog d = Ui.dlg(a, box, 310);
+    String[] labels = {"نسخ الآية", "مشاركة الآية", "عرض التفسير", bm ? "إزالة العلامة" : "حفظ علامة"};
+    int[] icons = {R.drawable.ic_copy, R.drawable.ic_share, R.drawable.ic_book, bm ? R.drawable.ic_bookmark_on : R.drawable.ic_bookmark};
+    Runnable[] acts = {
       () -> {
         android.content.ClipboardManager cm = (android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
         cm.setPrimaryClip(android.content.ClipData.newPlainText("ayah", ayahShareText(k)));
@@ -1079,8 +1137,29 @@ final class SurahScreen {
         i.putExtra(android.content.Intent.EXTRA_TEXT, ayahShareText(k));
         try { a.startActivity(android.content.Intent.createChooser(i, "مشاركة الآية")); } catch (Exception ignored) { }
       },
+      () -> openSheet(k),
       () -> { boolean on = a.store.toggleBookmark(n, k + 1); Ui.toast(a, on ? "تم حفظ العلامة" : "تمت إزالة العلامة"); rowsChanged(); }
-    });
+    };
+    for (int i = 0; i < labels.length; i++) {
+      final int x = i;
+      LinearLayout r = new LinearLayout(a);
+      r.setGravity(Gravity.CENTER_VERTICAL);
+      FrameLayout ic = new FrameLayout(a);
+      ic.setBackground(Ui.oval(Ui.withAlpha(Ui.PRIMARY, 0.15f), 0, 0));
+      ic.addView(Ui.icon(a, icons[x], 20, Ui.goldText()), new FrameLayout.LayoutParams(Ui.dp(20), Ui.dp(20), Gravity.CENTER));
+      LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40));
+      il.setMarginEnd(Ui.dp(12));
+      r.addView(ic, il);
+      r.addView(Ui.ui(a, labels[x], 16, Ui.text(), false));
+      r.setPadding(Ui.dp(6), 0, Ui.dp(6), 0);
+      r.setClickable(true);
+      Ui.press(r);
+      r.setOnClickListener(vv -> { d.dismiss(); acts[x].run(); });
+      LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, Ui.dp(52));
+      if (x == 0) rl.topMargin = Ui.dp(10);
+      box.addView(r, rl);
+    }
+    d.show();
   }
 
   void jumpDialog() {
@@ -1209,6 +1288,18 @@ final class SurahScreen {
 
   /** Page-style mushaf view (continuous text per mushaf page) vs one card per ayah. */
   boolean pageOn() { return a.store.pageMode() && Mushaf.starts != null && ayahs != null; }
+
+  /** Space the floating header and player cover in page mode: the page card spans the full
+   *  screen behind them, and this keeps the text itself clear of them. */
+  int overlayTop() {
+    if (zen || headBar == null || headBar.getVisibility() != View.VISIBLE || !pageOn()) return 0;
+    int h = headBar.getHeight();
+    return h > 0 ? h : Ui.dp(108);
+  }
+  int overlayBottom() {
+    if (zen || !pageOn()) return 0;
+    return lastPad;
+  }
 
   /** Adapter position of the row holding cur, in whichever view mode is active. */
   int posOfCur() {
@@ -1395,7 +1486,16 @@ final class SurahScreen {
       mp.setAudioAttributes(new AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).setUsage(AudioAttributes.USAGE_MEDIA).build());
       try { mp.setWakeMode(a, android.os.PowerManager.PARTIAL_WAKE_LOCK); } catch (Throwable ignored) { }
       java.io.File dlf = AudioDl.file(a, rc.id, n);
-      if (dlf.isFile() && dlf.length() > 0) mp.setDataSource(dlf.getAbsolutePath());
+      boolean haveDl = dlf.isFile() && dlf.length() > 0;
+      if (!haveDl && !Ui.online(a)) {
+        releasePlayer();
+        full = false;
+        playing = false;
+        updateBar();
+        Ui.noInternet(a);
+        return;
+      }
+      if (haveDl) mp.setDataSource(dlf.getAbsolutePath());
       else mp.setDataSource(Reciters.fileUrl(rc, n));
       mp.setOnPreparedListener(m -> {
         mpReady = true;

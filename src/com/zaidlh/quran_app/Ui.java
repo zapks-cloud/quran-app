@@ -7,7 +7,9 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 /** Design system: emerald / gold / mint, dark first (see docs/DESIGN.md). */
@@ -188,32 +190,231 @@ final class Ui {
   }
 
   /** Small rounded dialog with a title and a list of actions. */
-  static void menu(final android.app.Activity a, String title, String[] items, final Runnable[] acts) {
+  /** Wraps a content view in a branded dialog: transparent window, centered, fixed width. */
+  static android.app.Dialog dlg(android.app.Activity a, View box, int wDp) {
     final android.app.Dialog d = new android.app.Dialog(a);
     d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
-    LinearLayout box = new LinearLayout(a);
-    box.setOrientation(LinearLayout.VERTICAL);
     box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-    box.setBackground(rect(card(), 20, cardBorder(), 1));
-    box.setPadding(dp(8), dp(12), dp(8), dp(8));
-    if (title != null) {
-      TextView t = tv(a, title, 20, text(), true);
-      t.setPadding(dp(14), 0, dp(14), dp(6));
-      box.addView(t);
-    }
-    for (int i = 0; i < items.length; i++) {
-      final int k = i;
-      TextView r = ui(a, items[i], 16, text(), false);
-      r.setPadding(dp(14), 0, dp(14), 0);
-      r.setClickable(true);
-      r.setOnClickListener(x -> { d.dismiss(); acts[k].run(); });
-      press(r);
-      box.addView(r, new LinearLayout.LayoutParams(-1, dp(52)));
-    }
+    box.setMinimumWidth(dp(wDp));
     d.setContentView(box);
     if (d.getWindow() != null) {
       d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-      d.getWindow().setLayout(dp(300), ViewGroup.LayoutParams.WRAP_CONTENT);
+      d.getWindow().setLayout(dp(wDp), ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+    return d;
+  }
+
+  /** The dialog card itself: dark green, gold-flecked border, 24dp corners. */
+  static LinearLayout dlgCard(android.app.Activity a) {
+    LinearLayout box = new LinearLayout(a);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setBackground(rect(card(), 24, withAlpha(GOLD_LINE, 0.30f), 1));
+    box.setPadding(dp(20), dp(18), dp(20), dp(16));
+    return box;
+  }
+
+  /** Gold-ringed emblem shown at the top of branded dialogs. */
+  static FrameLayout emblem(android.content.Context c, int iconRes) {
+    FrameLayout f = new FrameLayout(c);
+    f.setBackground(oval(withAlpha(GOLD, 0.14f), withAlpha(GOLD_LINE, 0.8f), 1.2f));
+    f.addView(icon(c, iconRes, 26, GOLD), new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
+    return f;
+  }
+
+  /** Thin gold ornament divider: line, diamond, line. */
+  static View ornament(android.content.Context c) {
+    LinearLayout o = new LinearLayout(c);
+    o.setGravity(Gravity.CENTER);
+    View l1 = new View(c); l1.setBackgroundColor(withAlpha(GOLD_LINE, 0.45f));
+    View l2 = new View(c); l2.setBackgroundColor(withAlpha(GOLD_LINE, 0.45f));
+    View dia = new View(c);
+    dia.setBackground(rect(GOLD, 2, 0, 0));
+    dia.setRotation(45f);
+    o.addView(l1, new LinearLayout.LayoutParams(dp(40), dp(1)));
+    LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(7), dp(7));
+    dl.setMargins(dp(8), 0, dp(8), 0);
+    o.addView(dia, dl);
+    o.addView(l2, new LinearLayout.LayoutParams(dp(40), dp(1)));
+    return o;
+  }
+
+  /** Is there a working internet connection right now? */
+  static boolean online(android.content.Context c) {
+    try {
+      android.net.ConnectivityManager cm = (android.net.ConnectivityManager) c.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
+      android.net.NetworkInfo ni = cm.getActiveNetworkInfo();
+      return ni != null && ni.isConnected();
+    } catch (Exception e) { return true; }
+  }
+
+  /** Branded "no internet" dialog: reading works offline, streaming and downloads do not. */
+  static void noInternet(final android.app.Activity a) {
+    LinearLayout box = dlgCard(a);
+    box.setGravity(Gravity.CENTER_HORIZONTAL);
+    box.addView(emblem(a, R.drawable.ic_error), new LinearLayout.LayoutParams(dp(64), dp(64)));
+    TextView t = tv(a, "لا يوجد اتصال بالإنترنت", 20, text(), true);
+    t.setGravity(Gravity.CENTER);
+    t.setPadding(0, dp(12), 0, dp(4));
+    box.addView(t);
+    box.addView(ornament(a), new LinearLayout.LayoutParams(-2, -2));
+    TextView m = ui(a, "القراءة والتفسير يعملان بلا إنترنت، أما الاستماع وتحميل السور فيحتاجان إلى اتصال.", 14, sub(), false);
+    m.setGravity(Gravity.CENTER);
+    m.setLineSpacing(0, 1.3f);
+    m.setPadding(0, dp(10), 0, 0);
+    box.addView(m);
+    TextView ok = button(a, "حسناً", PRIMARY, ON_PRIMARY);
+    LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, dp(48));
+    bl.topMargin = dp(16);
+    box.addView(ok, bl);
+    final android.app.Dialog d = dlg(a, box, 300);
+    ok.setOnClickListener(x -> d.dismiss());
+    d.show();
+  }
+
+  /** Branded download dialog: progress with percent and label, completion, failure with retry, cancel. */
+  static final class Prog {
+    android.app.Dialog d;
+    FrameLayout emb;
+    TextView title, pct, label;
+    ProgressBar pb;
+    LinearLayout btns;
+    TextView okB, retryB, cancelB, stop;
+
+    void state(String lab) { label.setText(lab); }
+    void progress(int p, String lab) {
+      pb.setVisibility(View.VISIBLE);
+      pb.setProgress(p);
+      pct.setVisibility(View.VISIBLE);
+      pct.setText(Arabic.toAr(p) + "٪");
+      label.setText(lab);
+    }
+    /** Success state: gold check, message, single done button. */
+    void done(String msg) {
+      emb.removeAllViews();
+      emb.addView(icon(d.getContext(), R.drawable.ic_check, 30, GOLD), new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER));
+      pb.setVisibility(View.GONE);
+      pct.setVisibility(View.GONE);
+      label.setText(msg);
+      btns.setVisibility(View.VISIBLE);
+      retryB.setVisibility(View.GONE);
+      cancelB.setVisibility(View.GONE);
+      okB.setVisibility(View.VISIBLE);
+      if (stop != null) stop.setVisibility(View.GONE);
+    }
+    /** Failure state: error emblem, message, retry + cancel. */
+    void error(String msg, final Runnable retry) {
+      emb.removeAllViews();
+      emb.addView(icon(d.getContext(), R.drawable.ic_error, 30, GOLD), new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER));
+      pb.setVisibility(View.GONE);
+      pct.setVisibility(View.GONE);
+      label.setText(msg);
+      btns.setVisibility(View.VISIBLE);
+      okB.setVisibility(View.GONE);
+      retryB.setVisibility(View.VISIBLE);
+      cancelB.setVisibility(View.VISIBLE);
+      if (stop != null) stop.setVisibility(View.GONE);
+      if (retry != null) retryB.setOnClickListener(x -> { btns.setVisibility(View.GONE); pb.setVisibility(View.VISIBLE); if (stop != null) stop.setVisibility(View.VISIBLE); label.setText("…"); retry.run(); });
+    }
+    void close() { try { d.dismiss(); } catch (Exception ignored) { } }
+  }
+
+  static Prog downloadDialog(final android.app.Activity a, String ttl, final Runnable onCancel) {
+    final Prog p = new Prog();
+    LinearLayout box = dlgCard(a);
+    box.setGravity(Gravity.CENTER_HORIZONTAL);
+    p.emb = emblem(a, R.drawable.ic_download);
+    box.addView(p.emb, new LinearLayout.LayoutParams(dp(64), dp(64)));
+    p.title = tv(a, ttl, 19, text(), true);
+    p.title.setGravity(Gravity.CENTER);
+    p.title.setPadding(0, dp(12), 0, dp(4));
+    box.addView(p.title);
+    box.addView(ornament(a));
+    p.pct = tv(a, "٠٪", 22, GOLD, true);
+    p.pct.setGravity(Gravity.CENTER);
+    p.pct.setPadding(0, dp(10), 0, dp(2));
+    box.addView(p.pct);
+    p.pb = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
+    p.pb.setMax(100);
+    p.pb.setProgressTintList(android.content.res.ColorStateList.valueOf(GOLD));
+    p.pb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(withAlpha(PRIMARY, 0.25f)));
+    LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, dp(8));
+    pl.topMargin = dp(8);
+    box.addView(p.pb, pl);
+    p.label = ui(a, "", 13, sub(), false);
+    p.label.setGravity(Gravity.CENTER);
+    p.label.setPadding(0, dp(10), 0, 0);
+    box.addView(p.label);
+    // cancel while downloading; retry/cancel/done states swap these
+    p.btns = new LinearLayout(a);
+    p.okB = button(a, "تم", PRIMARY, ON_PRIMARY);
+    p.retryB = button(a, "إعادة المحاولة", PRIMARY, ON_PRIMARY);
+    p.cancelB = button(a, "إلغاء", chip(), text());
+    LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, dp(46), 1f);
+    bl.setMargins(dp(4), dp(14), dp(4), 0);
+    p.btns.addView(p.okB, bl);
+    p.btns.addView(p.retryB, bl);
+    p.btns.addView(p.cancelB, bl);
+    p.okB.setVisibility(View.GONE);
+    p.retryB.setVisibility(View.GONE);
+    p.btns.setVisibility(View.GONE);
+    box.addView(p.btns);
+    p.d = dlg(a, box, 300);
+    p.okB.setOnClickListener(x -> p.d.dismiss());
+    p.cancelB.setOnClickListener(x -> { p.d.dismiss(); if (onCancel != null) onCancel.run(); });
+    // a visible cancel row while the download runs
+    p.stop = ui(a, "إلغاء التحميل", 14, goldText(), true);
+    p.stop.setGravity(Gravity.CENTER);
+    p.stop.setPadding(0, dp(12), 0, 0);
+    p.stop.setClickable(true);
+    press(p.stop);
+    p.stop.setOnClickListener(x -> { p.d.dismiss(); if (onCancel != null) onCancel.run(); });
+    box.addView(p.stop);
+    p.d.show();
+    return p;
+  }
+
+  static void menu(final android.app.Activity a, String title, String[] items, final Runnable[] acts) {
+    menu(a, title, null, items, acts);
+  }
+
+  /** Branded action list: gold ornament under the title, optional gold-tinted icon per row. */
+  static void menu(final android.app.Activity a, String title, int[] icons, String[] items, final Runnable[] acts) {
+    LinearLayout box = new LinearLayout(a);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setBackground(rect(card(), 24, withAlpha(GOLD_LINE, 0.30f), 1));
+    box.setPadding(dp(10), dp(14), dp(10), dp(10));
+    if (title != null) {
+      TextView t = tv(a, title, 20, text(), true);
+      t.setGravity(Gravity.CENTER);
+      t.setPadding(dp(14), 0, dp(14), dp(4));
+      box.addView(t);
+      box.addView(ornament(a), new LinearLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL));
+      View gap = new View(a);
+      box.addView(gap, new LinearLayout.LayoutParams(1, dp(8)));
+    }
+    for (int i = 0; i < items.length; i++) {
+      final int k = i;
+      LinearLayout r = new LinearLayout(a);
+      r.setGravity(Gravity.CENTER_VERTICAL);
+      if (icons != null && icons.length > k && icons[k] != 0) {
+        FrameLayout ic = new FrameLayout(a);
+        ic.setBackground(oval(withAlpha(PRIMARY, 0.15f), 0, 0));
+        ic.addView(icon(a, icons[k], 20, goldText()), new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(38), dp(38));
+        il.setMarginEnd(dp(12));
+        r.addView(ic, il);
+      }
+      r.addView(ui(a, items[k], 16, text(), false));
+      r.setPadding(dp(10), 0, dp(10), 0);
+      r.setClickable(true);
+      press(r);
+      box.addView(r, new LinearLayout.LayoutParams(-1, dp(52)));
+    }
+    final android.app.Dialog d = dlg(a, box, 300);
+    for (int i = 0; i < items.length; i++) {
+      View r = box.getChildAt(box.getChildCount() - items.length + i);
+      final int k = i;
+      r.setOnClickListener(x -> { d.dismiss(); acts[k].run(); });
     }
     d.show();
   }
@@ -272,32 +473,35 @@ final class Ui {
 
   /** Confirm dialog: message, OK and cancel. */
   static void confirm(final android.app.Activity a, String title, String msg, String okLabel, final Runnable ok) {
-    final android.app.Dialog d = new android.app.Dialog(a);
-    d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
-    LinearLayout box = new LinearLayout(a);
-    box.setOrientation(LinearLayout.VERTICAL);
-    box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-    box.setBackground(rect(card(), 20, cardBorder(), 1));
-    box.setPadding(dp(18), dp(18), dp(18), dp(14));
-    box.addView(tv(a, title, 20, text(), true));
+    confirm(a, 0, title, msg, okLabel, "إلغاء", ok);
+  }
+
+  /** Branded confirm: optional gold emblem, ornament divider, OK and cancel. */
+  static void confirm(final android.app.Activity a, int iconRes, final String title, String msg, String okLabel, String cancelLabel, final Runnable ok) {
+    LinearLayout box = dlgCard(a);
+    box.setGravity(Gravity.CENTER_HORIZONTAL);
+    if (iconRes != 0) box.addView(emblem(a, iconRes), new LinearLayout.LayoutParams(dp(60), dp(60)));
+    TextView t = tv(a, title, 20, text(), true);
+    t.setGravity(Gravity.CENTER);
+    t.setPadding(0, iconRes != 0 ? dp(10) : 0, 0, dp(4));
+    box.addView(t);
+    box.addView(ornament(a));
     TextView m = ui(a, msg, 15, sub(), false);
-    m.setPadding(0, dp(8), 0, 0);
+    m.setGravity(Gravity.CENTER);
+    m.setLineSpacing(0, 1.3f);
+    m.setPadding(0, dp(10), 0, 0);
     box.addView(m);
     LinearLayout row = new LinearLayout(a);
     TextView y = button(a, okLabel, PRIMARY, ON_PRIMARY);
-    TextView no = button(a, "إلغاء", chip(), text());
+    TextView no = button(a, cancelLabel, chip(), text());
     LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, dp(48), 1f);
     bl.setMargins(dp(4), dp(16), dp(4), 0);
     row.addView(y, bl);
     row.addView(no, bl);
     box.addView(row);
+    final android.app.Dialog d = dlg(a, box, 300);
     y.setOnClickListener(x -> { d.dismiss(); ok.run(); });
     no.setOnClickListener(x -> d.dismiss());
-    d.setContentView(box);
-    if (d.getWindow() != null) {
-      d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-      d.getWindow().setLayout(dp(300), ViewGroup.LayoutParams.WRAP_CONTENT);
-    }
     d.show();
   }
 

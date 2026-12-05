@@ -539,18 +539,26 @@ final class Screens {
         a.showShell(false);
         return;
       }
-      Ui.confirm(a, "تحميل كل السور", "يُحمَّل صوت القرآن كاملاً بصوت " + rnameA + " للاستماع بلا إنترنت. قد يتجاوز الحجم ٥٠٠ م.ب حسب القارئ، فالأفضل شبكة واي فاي.", "تحميل", () -> {
-        Reciters.R rcA = Reciters.get(a, ridA);
+      if (!Ui.online(a)) { Ui.noInternet(a); return; }
+      Ui.confirm(a, R.drawable.ic_download, "تحميل كل السور", "يُحمَّل صوت القرآن كاملاً بصوت " + rnameA + " للاستماع بلا إنترنت. قد يتجاوز الحجم ٥٠٠ م.ب حسب القارئ، فالأفضل شبكة واي فاي.", "تحميل", "إلغاء", () -> {
+        final Reciters.R rcA = Reciters.get(a, ridA);
+        final Ui.Prog pd = Ui.downloadDialog(a, "تحميل كل السور", () -> AudioDl.cancelAll());
+        pd.progress(0, "بصوت " + rnameA);
         AudioDl.downloadAll(a, rcA, new AudioDl.AllCb() {
-          public void one(int n, boolean ok, int done, int total) { a.ui.post(() -> a.showShell(false)); }
-          public void finished(boolean cancelled) {
+          public void one(final int nn, final boolean ok, final int done, final int total) {
             a.ui.post(() -> {
-              Ui.toast(a, cancelled ? "توقّف التحميل" : "اكتمل تحميل كل السور، تعمل كلها الآن بلا إنترنت");
+              pd.progress(total > 0 ? done * 100 / total : 0, "سورة " + Surahs.NAMES[nn - 1] + " · " + Arabic.toAr(done) + " من " + Arabic.toAr(total));
+              a.showShell(false);
+            });
+          }
+          public void finished(final boolean cancelled) {
+            a.ui.post(() -> {
+              if (cancelled) pd.close();
+              else pd.done("اكتمل تحميل كل السور، تعمل كلها الآن بلا إنترنت");
               a.showShell(false);
             });
           }
         });
-        Ui.toast(a, "بدأ تحميل كل السور في الخلفية");
         a.showShell(false);
       });
     });
@@ -1003,9 +1011,26 @@ final class Screens {
     t.setPadding(Ui.dp(14), Ui.dp(10), Ui.dp(14), Ui.dp(10));
     t.setTextColor(Ui.dark ? 0xFFD2E7DD : 0xFF1A2E26);
     sv.addView(t);
-    int theme = Ui.dark ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert;
-    new android.app.AlertDialog.Builder(a, theme).setTitle("تشخيص الإشعارات").setView(sv).setPositiveButton("إغلاق", null)
-        .setNeutralButton("تحديث", (dd, w) -> showNotifDiagnostics(a)).show();
+    LinearLayout dbox = Ui.dlgCard(a);
+    TextView dti = Ui.tv(a, "تشخيص الإشعارات", 20, Ui.text(), true);
+    dti.setGravity(Gravity.CENTER);
+    dbox.addView(dti);
+    dbox.addView(Ui.ornament(a), new LinearLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL));
+    LinearLayout.LayoutParams svl = new LinearLayout.LayoutParams(-1, Ui.dp(320));
+    svl.topMargin = Ui.dp(10);
+    dbox.addView(sv, svl);
+    LinearLayout drow = new LinearLayout(a);
+    TextView dref = Ui.button(a, "تحديث", Ui.PRIMARY, Ui.ON_PRIMARY);
+    TextView dclose = Ui.button(a, "إغلاق", Ui.chip(), Ui.text());
+    LinearLayout.LayoutParams dbl = new LinearLayout.LayoutParams(0, Ui.dp(46), 1f);
+    dbl.setMargins(Ui.dp(4), Ui.dp(12), Ui.dp(4), 0);
+    drow.addView(dref, dbl);
+    drow.addView(dclose, dbl);
+    dbox.addView(drow);
+    final android.app.Dialog ddia = Ui.dlg(a, dbox, 320);
+    dref.setOnClickListener(x -> { ddia.dismiss(); showNotifDiagnostics(a); });
+    dclose.setOnClickListener(x -> ddia.dismiss());
+    ddia.show();
   }
 
   // ---------- data ----------

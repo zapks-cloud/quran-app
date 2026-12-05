@@ -203,10 +203,7 @@ final class SurahScreen {
     pager = new PagePager(a, new PagePager.Host() {
       public int count() { return Mushaf.starts == null || ayahs == null ? 0 : Mushaf.pageCount(n); }
       public View page(int index, View reuse) {
-        android.widget.ScrollView sv = new android.widget.ScrollView(a);
-        sv.setFillViewport(true);
-        sv.addView(pageRow(Mushaf.firstPage(n) + index));
-        return sv;
+        return pageRow(Mushaf.firstPage(n) + index);
       }
       public void onPage(int index) { updateBackFab(); }
       public void onUserTouch() { userScrollAt = System.currentTimeMillis(); }
@@ -863,6 +860,26 @@ final class SurahScreen {
   }
 
   /** One mushaf page of this surah: cream block, continuous text, round ayah markers, gold highlight on the current ayah. */
+  /** ScrollView hosting one mushaf page: knows the real viewport height and asks the page to fit it. */
+  static final class PageScroll extends android.widget.ScrollView {
+    interface Fit { void fit(int vh, int vw); }
+    Fit fit;
+    PageScroll(android.content.Context c) { super(c); setFillViewport(true); }
+    @Override protected void onMeasure(int ws, int hs) {
+      int vh = MeasureSpec.getMode(hs) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(hs) : 0;
+      int vw = MeasureSpec.getSize(ws);
+      if (vh > 0 && fit != null) fit.fit(vh, vw);
+      super.onMeasure(ws, hs);
+      View ch = getChildAt(0);
+      if (vh > 0 && ch != null) {
+        int cw = MeasureSpec.makeMeasureSpec(vw - getPaddingLeft() - getPaddingRight(), MeasureSpec.EXACTLY);
+        ch.measure(cw, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        if (ch.getMeasuredHeight() < vh)
+          ch.measure(cw, MeasureSpec.makeMeasureSpec(vh, MeasureSpec.EXACTLY));
+      }
+    }
+  }
+
   View pageRow(final int page) {
     final int PAGE_BG = 0xFFF6EDDA, PAGE_TX = 0xFF2B2118, PAGE_GOLD = 0xFF8A6D1F;
     final int g0 = Mushaf.globalAyah(n, 1);
@@ -897,12 +914,13 @@ final class SurahScreen {
     c.addView(topSpacer, new LinearLayout.LayoutParams(1, 0, 1f));
 
     // basmala line inside the first page of the surah (surah 1 already has it as ayah 1; surah 9 has none)
+    final TextView[] bsm = new TextView[1];
     if (basmala && page == Mushaf.firstPage(n)) {
-      TextView bsm = Ui.tv(a, "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ", 26, PAGE_GOLD, true);
-      bsm.setTypeface(Ui.amiriBold);
-      bsm.setGravity(Gravity.CENTER);
-      bsm.setPadding(0, 0, 0, Ui.dp(8));
-      c.addView(bsm);
+      bsm[0] = Ui.tv(a, "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ", 26, PAGE_GOLD, true);
+      bsm[0].setTypeface(Ui.amiriBold);
+      bsm[0].setGravity(Gravity.CENTER);
+      bsm[0].setPadding(0, 0, 0, Ui.dp(8));
+      c.addView(bsm[0]);
     }
 
     // continuous text with ayah-end markers
@@ -935,7 +953,7 @@ final class SurahScreen {
       ssb.setSpan(new MarkerSpan(Arabic.toAr(k + 1), PAGE_GOLD), ms, ms + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
     final float fsp = Ui.FONT_SP[a.store.fontLevel()];
-    TextView v = Ui.tv(a, "", fsp, PAGE_TX, false);
+    final TextView v = Ui.tv(a, "", fsp, PAGE_TX, false);
     v.setText(ssb);
     v.setMovementMethod(LinkMovementMethod.getInstance());
     v.setHighlightColor(Color.TRANSPARENT);
@@ -953,28 +971,35 @@ final class SurahScreen {
     pg.setPadding(0, Ui.dp(10), 0, 0);
     c.addView(pg);
 
-    // Fills the screen like a real mushaf page: when the text is shorter than the viewport,
-    // the cream card stretches to the full available height (longer pages stay scrollable).
-    FrameLayout w = new FrameLayout(a) {
-      @Override protected void onMeasure(int ws, int hs) {
-        super.onMeasure(ws, hs);
-        View p = getParent() instanceof View ? (View) getParent() : null;
-        int vh = (p != null ? p.getMeasuredHeight() : 0) - getPaddingTop() - getPaddingBottom();
-        View card = getChildAt(0);
-        if (vh > 0 && card != null && card.getMeasuredHeight() < vh) {
-          card.measure(getChildMeasureSpec(ws, getPaddingLeft() + getPaddingRight(), card.getLayoutParams().width),
-              MeasureSpec.makeMeasureSpec(vh, MeasureSpec.EXACTLY));
-          setMeasuredDimension(getMeasuredWidth(), vh + getPaddingTop() + getPaddingBottom());
-        }
-      }
-    };
+    // A real mushaf page: the text auto-fits the screen (shrinking from the chosen font size,
+    // markers scale with it) so a whole page shows without scrolling, and short pages stretch
+    // to the full available height with the text vertically centered.
+    final FrameLayout w = new FrameLayout(a);
     w.setPadding(Ui.dp(12), Ui.dp(6), Ui.dp(12), Ui.dp(6));
     w.addView(c);
+    PageScroll sv = new PageScroll(a);
+    sv.addView(w);
+    final int[] fittedVh = {0};
+    sv.fit = (vh, vw) -> {
+      if (fittedVh[0] == vh) return;
+      float sc = 1f;
+      int cw = View.MeasureSpec.makeMeasureSpec(vw - w.getPaddingLeft() - w.getPaddingRight(), View.MeasureSpec.EXACTLY);
+      int avail = vh - w.getPaddingTop() - w.getPaddingBottom();
+      for (int i = 0; i < 6; i++) {
+        v.setTextSize(fsp * sc);
+        v.setLineSpacing(0f, 1.15f - 0.3f * (1f - sc));
+        if (bsm[0] != null) bsm[0].setTextSize(26f * sc);
+        c.measure(cw, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        if (c.getMeasuredHeight() <= avail) break;
+        sc = Math.max(0.5f, sc * Math.max((float) avail / c.getMeasuredHeight(), 0.8f));
+      }
+      fittedVh[0] = vh;
+    };
     // a tap on the page (outside an ayah, whose span consumes it) toggles immersive full-screen reading
     View.OnClickListener zenTap = x -> setZen(!zen);
     w.setOnClickListener(zenTap);
     v.setOnClickListener(zenTap);
-    return w;
+    return sv;
   }
 
   String ayahShareText(int k) {

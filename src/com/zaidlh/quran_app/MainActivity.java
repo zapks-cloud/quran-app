@@ -478,6 +478,7 @@ public class MainActivity extends Activity {
     set(root);
     bars(Ui.barSolid());
     if (tab != 1) Screens.reset();
+    if (tab != 2) Screens.settingsView = 0;
     if (tab == 0) buildHome(); else if (tab == 1) Screens.adhkar(this); else Screens.settings(this);
     if (pendingOpen != null) consumeOpen(); else ui.postDelayed(this::maybeAskNotifIntro, 600);
     if (animate) {
@@ -1116,8 +1117,9 @@ public class MainActivity extends Activity {
   }
 
   @Override public void onBackPressed() {
-    if (surah != null) { if (!surah.closeSheet()) closeSurah(); }
+    if (surah != null) { if (surah.zen) surah.setZen(false); else if (!surah.closeSheet()) closeSurah(); }
     else if (tab == 1 && Screens.back(this)) { }
+    else if (tab == 2 && Screens.settingsBack(this)) { }
     else if (tab == 0 && juzOpen > 0) { juzOpen = 0; showShell(); }
     else if (searching) { hideKeyboard(); searching = false; query = ""; showShell(); }
     else super.onBackPressed();

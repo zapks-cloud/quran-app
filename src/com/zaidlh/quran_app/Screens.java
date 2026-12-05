@@ -112,157 +112,751 @@ final class Screens {
   }
 
   // ---------- settings ----------
+  // ---------- settings ----------
+  /** 0 main, 1 reminders, 2 advanced, 3 about. */
+  static int settingsView = 0;
+
+  static boolean settingsBack(final MainActivity a) {
+    if (settingsView == 0) return false;
+    settingsView = 0;
+    a.crossfade(() -> a.showShell(false));
+    return true;
+  }
+
+  static void goSub(final MainActivity a, int v) {
+    settingsView = v;
+    a.crossfade(() -> a.showShell(false));
+  }
+
   static void settings(final MainActivity a) {
-    a.shellContent.addView(a.header("الإعدادات", false));
-    LinearLayout col = page(a);
+    if (settingsView == 1) { remindersScreen(a); return; }
+    if (settingsView == 2) { advancedScreen(a); return; }
+    if (settingsView == 3) { aboutScreen(a); return; }
+    mainSettings(a);
+  }
 
-    // 1. appearance
-    LinearLayout mode = card(a, "المظهر");
-    mode.addView(toggleRow(a, "الوضع الداكن", "يُحفظ اختيارك", Ui.dark, checked -> {
-      if (checked == Ui.dark) return;
-      a.crossfade(() -> { Ui.dark = checked; a.store.setDark(checked); a.showShell(false); });
-    }, "الوضع الداكن"));
-    col.addView(mode);
+  // ---- shared building blocks ----
 
-    // 2. default reciter (+ keep screen on)
-    LinearLayout rec = card(a, "القارئ الافتراضي");
-    int curR = java.util.Arrays.asList(Api.RECITER_IDS).indexOf(a.store.reciter());
-    String[] rn = Api.RECITER_NAMES;
-    if (curR < 0) { // a reciter picked from the full mp3quran.net list: show it as the selected row
-      rn = java.util.Arrays.copyOf(Api.RECITER_NAMES, Api.RECITER_NAMES.length + 1);
-      rn[rn.length - 1] = Reciters.name(a, a.store.reciter());
-      curR = rn.length - 1;
+  /** One settings row: 36dp circular icon on the right, 16sp title with a one-line 13sp summary, control on the left. */
+  static LinearLayout sRow(final MainActivity a, int iconRes, String title, String summary, String info, View control, Runnable onClick) {
+    LinearLayout row = new LinearLayout(a);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setMinimumHeight(Ui.dp(60));
+    row.setPadding(Ui.dp(12), Ui.dp(6), Ui.dp(12), Ui.dp(6));
+    FrameLayout ic = new FrameLayout(a);
+    ic.setBackground(Ui.oval(Ui.withAlpha(Ui.PRIMARY, 0.15f), 0, 0));
+    ic.addView(Ui.icon(a, iconRes, 20, Ui.dark ? Ui.PRIMARY : 0xFF1F6B52), new FrameLayout.LayoutParams(Ui.dp(20), Ui.dp(20), Gravity.CENTER));
+    row.addView(ic, new LinearLayout.LayoutParams(Ui.dp(36), Ui.dp(36)));
+    LinearLayout lc = new LinearLayout(a);
+    lc.setOrientation(LinearLayout.VERTICAL);
+    lc.setGravity(Gravity.CENTER_VERTICAL);
+    LinearLayout tr = new LinearLayout(a);
+    tr.setGravity(Gravity.CENTER_VERTICAL);
+    tr.addView(Ui.ui(a, title, 16, Ui.text(), true));
+    if (info != null) {
+      FrameLayout inf = new FrameLayout(a);
+      inf.addView(Ui.icon(a, R.drawable.ic_info, 16, Ui.sub()), new FrameLayout.LayoutParams(Ui.dp(16), Ui.dp(16), Gravity.CENTER));
+      LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(Ui.dp(28), Ui.dp(28));
+      il.setMarginStart(Ui.dp(4));
+      tr.addView(inf, il);
+      inf.setClickable(true);
+      final String it = title, ix = info;
+      inf.setOnClickListener(v -> infoSheet(a, it, ix));
+      inf.setContentDescription("معلومات");
+      Ui.press(inf);
     }
-    choiceRows(a, rec, rn, curR, i -> { if (i < Api.RECITER_IDS.length) { a.store.setReciter(Api.RECITER_IDS[i]); a.showShell(false); } });
-    TextView more = Ui.tv(a, "لاختيار قارئ آخر من أكثر من ٢٤٠ قارئاً، افتح أي سورة واضغط اسم القارئ ثم ابحث.", 12, Ui.sub(), false);
-    more.setPadding(0, Ui.dp(6), 0, 0);
-    rec.addView(more);
-    LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(-1, -2);
-    kl.topMargin = Ui.dp(8);
-    rec.addView(toggleRow(a, "إبقاء الشاشة مضيئة", "أثناء القراءة والتلاوة", a.store.keepScreen(), c -> a.store.setKeepScreen(c), "إبقاء الشاشة مضيئة"), kl);
-    LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, -2);
-    fl.topMargin = Ui.dp(8);
-    rec.addView(toggleRow(a, "تلاوة السورة كاملة", "ملف واحد لكل سورة، ويعود لآية بآية إن تعذّر", a.store.fullAudio(), c -> a.store.setFullAudio(c), "تلاوة السورة كاملة"), fl);
-    TextView src = Ui.ui(a, "التلاوات الكاملة وقائمة القرّاء من mp3quran.net، وتلاوات الآية بآية للقرّاء الخمسة من Al Quran Cloud (cdn.islamic.network). حقوق التلاوات لأصحابها، وتُبثّ ولا تُحفظ في التطبيق.", 12, Ui.sub(), false);
-    src.setPadding(0, Ui.dp(8), 0, 0);
-    rec.addView(src);
-    col.addView(rec);
+    lc.addView(tr);
+    if (summary != null && !summary.isEmpty()) {
+      TextView s = Ui.ui(a, summary, 13, Ui.sub(), false);
+      s.setMaxLines(1);
+      s.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      lc.addView(s);
+    }
+    LinearLayout.LayoutParams lcl = new LinearLayout.LayoutParams(0, -2, 1f);
+    lcl.setMarginStart(Ui.dp(12));
+    row.addView(lc, lcl);
+    if (control != null) row.addView(control);
+    if (onClick != null) {
+      row.setClickable(true);
+      row.setOnClickListener(v -> onClick.run());
+      Ui.press(row);
+    }
+    return row;
+  }
 
-    // 3. font size
-    LinearLayout fs = card(a, "حجم الخط");
-    final TextView preview = Ui.tv(a, "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ", Ui.FONT_SP[a.store.fontLevel()], Ui.ayahText(), false);
+  static LinearLayout sRow(MainActivity a, int iconRes, String title, String summary, View control, Runnable onClick) {
+    return sRow(a, iconRes, title, summary, null, control, onClick);
+  }
+
+  /** Thin divider between rows, aligned past the icon. */
+  static void sDiv(MainActivity a, LinearLayout c) {
+    View d = new View(a);
+    d.setBackgroundColor(Ui.withAlpha(Ui.sub(), 0.18f));
+    LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, Math.max(1, Ui.dp(1) / 2));
+    l.setMarginStart(Ui.dp(60));
+    c.addView(d, l);
+  }
+
+  /** Small 13sp gold group title above one card holding the group's rows. */
+  static LinearLayout sGroup(MainActivity a, LinearLayout col, String title) {
+    TextView t = Ui.ui(a, title, 13, cardTitle(), true);
+    t.setPadding(Ui.dp(8), 0, Ui.dp(8), Ui.dp(6));
+    col.addView(t);
+    LinearLayout c = new LinearLayout(a);
+    c.setOrientation(LinearLayout.VERTICAL);
+    c.setBackground(Ui.cardBg());
+    c.setPadding(Ui.dp(4), Ui.dp(4), Ui.dp(4), Ui.dp(4));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.bottomMargin = Ui.dp(18);
+    c.setLayoutParams(lp);
+    col.addView(c);
+    return c;
+  }
+
+  static Toggle sToggle(MainActivity a, boolean on, Toggle.OnChange cb, String desc) {
+    Toggle t = new Toggle(a, on);
+    t.setContentDescription(desc);
+    t.setOnChange(cb);
+    t.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(56), Ui.dp(48)));
+    return t;
+  }
+
+  /** Chevron for rows that navigate. */
+  static View sChevron(MainActivity a) {
+    return Ui.icon(a, R.drawable.ic_chevron, 20, Ui.sub());
+  }
+
+  /** Value + chevron control for rows opening a sheet or a screen. */
+  static LinearLayout sValue(MainActivity a, String value) {
+    LinearLayout b = new LinearLayout(a);
+    b.setGravity(Gravity.CENTER_VERTICAL);
+    TextView v = Ui.ui(a, value, 13, Ui.sub(), false);
+    v.setMaxLines(1);
+    b.addView(v);
+    LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(Ui.dp(20), Ui.dp(20));
+    cl.setMarginStart(Ui.dp(4));
+    b.addView(Ui.icon(a, R.drawable.ic_chevron, 20, Ui.sub()), cl);
+    return b;
+  }
+
+  /** Two/three-option segmented control (digits style, tafsir edition). */
+  static LinearLayout segmented(final MainActivity a, String[] opts, int sel, final java.util.function.IntConsumer pick) {
+    final LinearLayout box = new LinearLayout(a);
+    box.setMinimumWidth(Ui.dp(180));
+    box.setBackground(Ui.rect(Ui.dark ? Ui.withAlpha(Ui.PRIMARY, 0.12f) : 0xFFDDEBE3, 18, 0, 0));
+    box.setPadding(Ui.dp(2), Ui.dp(2), Ui.dp(2), Ui.dp(2));
+    for (int i = 0; i < opts.length; i++) {
+      final int k = i;
+      boolean on = i == sel;
+      TextView c = Ui.ui(a, opts[i], 12, on ? Ui.ON_GOLD : Ui.sub(), on);
+      c.setGravity(Gravity.CENTER);
+      c.setSingleLine(true);
+      if (on) c.setBackground(Ui.rect(Ui.GOLD, 16, 0, 0));
+      c.setClickable(true);
+      c.setOnClickListener(v -> pick.accept(k));
+      Ui.press(c);
+      box.addView(c, new LinearLayout.LayoutParams(0, Ui.dp(34), 1f));
+    }
+    return box;
+  }
+
+  // ---- bottom sheets (same design as the tafsir sheet: drag handle, 24dp top corners, dim behind) ----
+
+  static android.app.Dialog sheet(final MainActivity a, String title, View content) {
+    final android.app.Dialog d = new android.app.Dialog(a);
+    d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+    LinearLayout box = new LinearLayout(a);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    float r = Ui.dp(24);
+    android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+    g.setColor(Ui.barSolid());
+    g.setCornerRadii(new float[] {r, r, r, r, 0, 0, 0, 0});
+    box.setBackground(g);
+    box.setPadding(Ui.dp(16), Ui.dp(4), Ui.dp(16), Ui.dp(20));
+    FrameLayout h = new FrameLayout(a);
+    View bar = new View(a);
+    bar.setBackground(Ui.rect(Ui.withAlpha(Ui.WHITE, 0.40f), 2, 0, 0));
+    h.addView(bar, new FrameLayout.LayoutParams(Ui.dp(40), Ui.dp(4), Gravity.CENTER));
+    box.addView(h, new LinearLayout.LayoutParams(-1, Ui.dp(24)));
+    if (title != null) {
+      TextView t = Ui.tv(a, title, 18, Ui.onBar(), true);
+      t.setGravity(Gravity.CENTER);
+      t.setPadding(0, 0, 0, Ui.dp(10));
+      box.addView(t);
+    }
+    box.addView(content);
+    d.setContentView(box);
+    if (d.getWindow() != null) {
+      d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+      d.getWindow().setLayout(-1, -2);
+      d.getWindow().setGravity(Gravity.BOTTOM);
+    }
+    d.show();
+    return d;
+  }
+
+  static android.app.Dialog infoSheet(MainActivity a, String title, String body) {
+    TextView t = Ui.ui(a, body, 14, Ui.onBar(), false);
+    t.setLineSpacing(0f, 1.4f);
+    t.setPadding(Ui.dp(4), 0, Ui.dp(4), Ui.dp(8));
+    return sheet(a, title, t);
+  }
+
+  /** Font-size sheet: live basmala preview + slider. */
+  static android.app.Dialog fontSheet(final MainActivity a) {
+    LinearLayout c = new LinearLayout(a);
+    c.setOrientation(LinearLayout.VERTICAL);
+    final TextView preview = Ui.tv(a, "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ", Ui.FONT_SP[a.store.fontLevel()], Ui.onBar(), false);
     preview.setGravity(Gravity.CENTER);
     preview.setPadding(0, Ui.dp(8), 0, Ui.dp(8));
-    fs.addView(preview);
+    c.addView(preview);
+    final TextView cur = Ui.ui(a, new String[] {"صغير", "متوسط", "كبير"}[a.store.fontLevel()], 13, Ui.onBarSub(), false);
+    cur.setGravity(Gravity.CENTER);
     SeekBar sb = new SeekBar(a);
     sb.setMax(2);
     sb.setProgress(a.store.fontLevel());
-    int gc = Ui.goldText();
-    sb.setProgressTintList(android.content.res.ColorStateList.valueOf(gc));
-    sb.setThumbTintList(android.content.res.ColorStateList.valueOf(gc));
-    sb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Ui.track()));
-    sb.setPadding(Ui.dp(16), 0, Ui.dp(16), 0);
-    fs.addView(sb, new LinearLayout.LayoutParams(-1, Ui.dp(48)));
-    LinearLayout labels = new LinearLayout(a);
-    String[] ln = {"صغير", "متوسط", "كبير"};
-    final View[] dots = new View[3];
-    for (int i = 0; i < 3; i++) {
-      LinearLayout cell = new LinearLayout(a);
-      cell.setOrientation(LinearLayout.VERTICAL);
-      cell.setGravity(i == 0 ? Gravity.START : i == 1 ? Gravity.CENTER_HORIZONTAL : Gravity.END);
-      View dot = new View(a);
-      dots[i] = dot;
-      LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(Ui.dp(8), Ui.dp(8));
-      dl.gravity = i == 0 ? Gravity.START : i == 1 ? Gravity.CENTER_HORIZONTAL : Gravity.END;
-      cell.addView(dot, dl);
-      TextView t = Ui.ui(a, ln[i], 12, Ui.sub(), false);
-      t.setGravity(Gravity.CENTER);
-      cell.addView(t, new LinearLayout.LayoutParams(-2, -2));
-      labels.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
-    }
-    fs.addView(labels);
-    final Runnable paintDots = () -> {
-      for (int i = 0; i < 3; i++) dots[i].setBackground(Ui.oval(i == a.store.fontLevel() ? Ui.GOLD : Color.TRANSPARENT, 0, 0));
-    };
-    paintDots.run();
+    sb.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.GOLD));
+    sb.setThumbTintList(android.content.res.ColorStateList.valueOf(Ui.GOLD));
+    sb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Ui.withAlpha(Ui.WHITE, 0.25f)));
+    sb.setPadding(Ui.dp(8), 0, Ui.dp(8), 0);
+    c.addView(sb, new LinearLayout.LayoutParams(-1, Ui.dp(44)));
+    c.addView(cur);
     sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
       public void onProgressChanged(SeekBar x, int p, boolean user) {
         a.store.setFontLevel(p);
         preview.setTextSize(Ui.FONT_SP[p]);
-        paintDots.run();
+        cur.setText(new String[] {"صغير", "متوسط", "كبير"}[p]);
       }
       public void onStartTrackingTouch(SeekBar x) { }
       public void onStopTrackingTouch(SeekBar x) { }
     });
-    TextView fsn = Ui.ui(a, "يُطبَّق الحجم على نص الآيات ونص التفسير", 12, Ui.sub(), false);
-    fsn.setPadding(0, Ui.dp(6), 0, 0);
-    fs.addView(fsn);
-    col.addView(fs);
+    TextView note = Ui.ui(a, "يُطبَّق الحجم على نص الآيات ونص التفسير", 12, Ui.onBarSub(), false);
+    note.setGravity(Gravity.CENTER);
+    note.setPadding(0, Ui.dp(8), 0, Ui.dp(4));
+    c.addView(note);
+    return sheet(a, "حجم الخط", c);
+  }
 
-    // 3b. digits
-    LinearLayout dg = card(a, "نوع الأرقام");
-    choiceRows(a, dg, new String[] {"أرقام عربية (٠١٢٣)", "أرقام لاتينية (0123)"}, Arabic.latin ? 1 : 0, i -> {
-      Arabic.latin = i == 1;
-      a.store.setLatin(i == 1);
-      a.showShell(false);
-    });
-    TextView dgn = Ui.ui(a, "يُطبَّق على أرقام السور والآيات والعدّادات والنسب والإشعارات. نص القرآن لا يتغيّر.", 12, Ui.sub(), false);
-    dgn.setPadding(0, Ui.dp(6), 0, 0);
-    dg.addView(dgn);
-    col.addView(dg);
+  /** Default-reciter sheet: radio beside each name, gold check + border for the chosen one. */
+  static android.app.Dialog reciterSheet(final MainActivity a) {
+    LinearLayout c = new LinearLayout(a);
+    c.setOrientation(LinearLayout.VERTICAL);
+    int curR = java.util.Arrays.asList(Api.RECITER_IDS).indexOf(a.store.reciter());
+    String[] rn = Api.RECITER_NAMES;
+    if (curR < 0) {
+      rn = java.util.Arrays.copyOf(Api.RECITER_NAMES, Api.RECITER_NAMES.length + 1);
+      rn[rn.length - 1] = Reciters.name(a, a.store.reciter());
+      curR = rn.length - 1;
+    }
+    for (int i = 0; i < rn.length; i++) {
+      final int k = i;
+      boolean sel = i == curR;
+      LinearLayout r = new LinearLayout(a);
+      r.setGravity(Gravity.CENTER_VERTICAL);
+      r.setPadding(Ui.dp(14), 0, Ui.dp(14), 0);
+      r.setBackground(Ui.rect(sel ? Ui.withAlpha(Ui.WHITE, 0.10f) : Color.TRANSPARENT, 12, sel ? Ui.GOLD_LINE : 0, sel ? 1 : 0));
+      TextView nm = Ui.tv(a, rn[i], 17, Ui.onBar(), sel);
+      nm.setMaxLines(1);
+      nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      r.addView(nm, new LinearLayout.LayoutParams(0, -2, 1f));
+      if (sel) r.addView(Ui.icon(a, R.drawable.ic_check, 22, Ui.GOLD), new LinearLayout.LayoutParams(Ui.dp(22), Ui.dp(22)));
+      else {
+        View ring = new View(a);
+        ring.setBackground(Ui.oval(Color.TRANSPARENT, Ui.withAlpha(Ui.WHITE, 0.5f), 1.5f));
+        r.addView(ring, new LinearLayout.LayoutParams(Ui.dp(18), Ui.dp(18)));
+      }
+      r.setClickable(true);
+      r.setOnClickListener(v -> {
+        if (k < Api.RECITER_IDS.length) a.store.setReciter(Api.RECITER_IDS[k]);
+        a.showShell(false);
+      });
+      Ui.press(r);
+      c.addView(r, new LinearLayout.LayoutParams(-1, Ui.dp(48)));
+      if (i < rn.length - 1) {
+        View dv = new View(a);
+        dv.setBackgroundColor(Ui.withAlpha(Ui.WHITE, 0.14f));
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, Math.max(1, Ui.dp(1) / 2));
+        dl.setMargins(Ui.dp(14), 0, Ui.dp(14), 0);
+        c.addView(dv, dl);
+      }
+    }
+    TextView more = Ui.ui(a, "لاختيار قارئ آخر من أكثر من ٢٤٠ قارئاً، افتح أي سورة واضغط اسم القارئ ثم ابحث.", 12, Ui.onBarSub(), false);
+    more.setPadding(0, Ui.dp(10), 0, Ui.dp(2));
+    c.addView(more);
+    return sheet(a, "القارئ الافتراضي", c);
+  }
 
-    // 4. tafsir display
-    LinearLayout tv = card(a, "عرض التفسير");
-    tv.addView(toggleRow(a, "إظهار التفسير تحت كل آية", "يبقى زر التفسير في البطاقة في الحالتين", a.store.showTafsir(), c -> a.store.setShowTafsir(c), "عرض التفسير"));
-    col.addView(tv);
+  /** Update-check frequency sheet; the 1-minute choice lives under developer options with a battery warning. */
+  static android.app.Dialog freqSheet(final MainActivity a) {
+    final int[] mins = {60, 360, 720, 1440, 0};
+    final String[] lab = {"كل ساعة", "كل ٦ ساعات", "كل ١٢ ساعة", "يومياً", "يدوياً فقط"};
+    LinearLayout c = new LinearLayout(a);
+    c.setOrientation(LinearLayout.VERTICAL);
+    int cur = a.store.updMin();
+    for (int i = 0; i < mins.length; i++) {
+      final int m = mins[i];
+      boolean sel = cur == m;
+      LinearLayout r = new LinearLayout(a);
+      r.setGravity(Gravity.CENTER_VERTICAL);
+      r.setPadding(Ui.dp(14), 0, Ui.dp(14), 0);
+      TextView nm = Ui.ui(a, lab[i], 16, Ui.onBar(), sel);
+      r.addView(nm, new LinearLayout.LayoutParams(0, -2, 1f));
+      if (sel) r.addView(Ui.icon(a, R.drawable.ic_check, 22, Ui.GOLD), new LinearLayout.LayoutParams(Ui.dp(22), Ui.dp(22)));
+      r.setClickable(true);
+      r.setOnClickListener(v -> { a.store.setUpdMin(m); UpdateJob.schedule(a); a.showShell(false); });
+      Ui.press(r);
+      c.addView(r, new LinearLayout.LayoutParams(-1, Ui.dp(46)));
+    }
+    TextView dev = Ui.ui(a, "خيارات المطوّر", 13, Ui.GOLD, true);
+    dev.setPadding(0, Ui.dp(12), 0, Ui.dp(4));
+    c.addView(dev);
+    LinearLayout r = new LinearLayout(a);
+    r.setGravity(Gravity.CENTER_VERTICAL);
+    r.setPadding(Ui.dp(14), 0, Ui.dp(14), 0);
+    r.addView(Ui.ui(a, "كل دقيقة", 16, Ui.onBar(), cur == 1), new LinearLayout.LayoutParams(0, -2, 1f));
+    if (cur == 1) r.addView(Ui.icon(a, R.drawable.ic_check, 22, Ui.GOLD), new LinearLayout.LayoutParams(Ui.dp(22), Ui.dp(22)));
+    r.setClickable(true);
+    r.setOnClickListener(v -> { a.store.setUpdMin(1); UpdateJob.schedule(a); a.showShell(false); });
+    Ui.press(r);
+    c.addView(r, new LinearLayout.LayoutParams(-1, Ui.dp(46)));
+    TextView warn = Ui.ui(a, "الفحص المتكرر يستهلك البطارية، والفحص كل دقيقة يعمل فقط أثناء فتح التطبيق أو تشغيل التلاوة؛ في الخلفية يحدّده أندرويد بحد أدنى ١٥ دقيقة.", 12, Ui.onBarSub(), false);
+    warn.setPadding(0, Ui.dp(6), 0, Ui.dp(2));
+    c.addView(warn);
+    return sheet(a, "تكرار فحص التحديث", c);
+  }
 
-    // 5. default tafsir (+ clear saved data)
-    LinearLayout td = card(a, "التفسير الافتراضي");
-    int curT = java.util.Arrays.asList(Api.TAFSIR_IDS).indexOf(a.store.tafsirEd());
-    choiceRows(a, td, Api.TAFSIR_NAMES, curT, i -> { a.store.setTafsirEd(Api.TAFSIR_IDS[i]); a.showShell(false); });
+  static String freqLabel(int m) {
+    if (m == 0) return "يدوياً فقط";
+    if (m == 1) return "كل دقيقة";
+    if (m == 15) return "كل ١٥ دقيقة";
+    if (m == 60) return "كل ساعة";
+    if (m == 360) return "كل ٦ ساعات";
+    if (m == 720) return "كل ١٢ ساعة";
+    if (m == 1440) return "يومياً";
+    return "كل " + arDigits(m + "") + " دقيقة";
+  }
+
+  /** Pinned sub-screen header: 44dp back button + title. */
+  static LinearLayout subHeader(final MainActivity a, String title) {
+    LinearLayout h = new LinearLayout(a);
+    h.setGravity(Gravity.CENTER_VERTICAL);
+    h.setBackgroundColor(Ui.barSolid());
+    h.setElevation(Ui.dp(4));
+    h.setMinimumHeight(Ui.dp(56));
+    h.setPadding(Ui.dp(8), 0, Ui.dp(12), 0);
+    FrameLayout back = Ui.roundButton(a, R.drawable.ic_back, Ui.onBar(), Ui.withAlpha(Ui.WHITE, 0.14f), 44);
+    back.setContentDescription("رجوع");
+    back.setOnClickListener(v -> settingsBack(a));
+    h.addView(back, new LinearLayout.LayoutParams(Ui.dp(44), Ui.dp(44)));
+    TextView t = Ui.tv(a, title, 20, Ui.onBar(), true);
+    LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
+    tl.setMarginStart(Ui.dp(12));
+    h.addView(t, tl);
+    return h;
+  }
+
+  // ---- main settings screen (collapsing title + grouped rows) ----
+
+  static void mainSettings(final MainActivity a) {
+    FrameLayout f = new FrameLayout(a);
+    f.setBackgroundColor(Ui.bg());
+    LinearLayout col = page(a);
+    final TextView big = Ui.tv(a, "الإعدادات", 28, Ui.text(), true);
+    big.setPadding(Ui.dp(6), Ui.dp(6), Ui.dp(6), Ui.dp(14));
+    col.addView(big);
+
+    // 1. appearance
+    LinearLayout g1 = sGroup(a, col, "المظهر");
+    g1.addView(sRow(a, R.drawable.ic_moon, "الوضع الداكن", "يُحفظ اختيارك",
+        sToggle(a, Ui.dark, checked -> {
+          if (checked == Ui.dark) return;
+          a.crossfade(() -> { Ui.dark = checked; a.store.setDark(checked); a.showShell(false); });
+        }, "الوضع الداكن"), null));
+    sDiv(a, g1);
+    g1.addView(sRow(a, R.drawable.ic_list, "نوع الأرقام", null,
+        segmented(a, new String[] {"عربية ٠١٢٣", "لاتينية \u20660123\u2069"}, Arabic.latin ? 1 : 0, i -> {
+          Arabic.latin = i == 1;
+          a.store.setLatin(i == 1);
+          a.showShell(false);
+        }), null));
+    sDiv(a, g1);
+    g1.addView(sRow(a, R.drawable.ic_book, "حجم الخط", new String[] {"صغير", "متوسط", "كبير"}[a.store.fontLevel()],
+        sValue(a, ""), () -> fontSheet(a)));
+
+    // 2. recitation
+    LinearLayout g2 = sGroup(a, col, "التلاوة");
+    g2.addView(sRow(a, R.drawable.ic_play, "القارئ الافتراضي", Reciters.name(a, a.store.reciter()),
+        sValue(a, ""), () -> reciterSheet(a)));
+    sDiv(a, g2);
+    g2.addView(sRow(a, R.drawable.ic_repeat, "تلاوة السورة كاملة", "تلاوة متصلة بدون فواصل بين الآيات",
+        sToggle(a, a.store.fullAudio(), c -> a.store.setFullAudio(c), "تلاوة السورة كاملة"), null));
+    sDiv(a, g2);
+    g2.addView(sRow(a, R.drawable.ic_sun, "إبقاء الشاشة مضيئة", "أثناء القراءة والتلاوة",
+        sToggle(a, a.store.keepScreen(), c -> a.store.setKeepScreen(c), "إبقاء الشاشة مضيئة"), null));
+
+    // 3. tafsir
+    LinearLayout g3 = sGroup(a, col, "التفسير");
+    g3.addView(sRow(a, R.drawable.ic_book, "عرض التفسير تحت كل آية", "يبقى زر التفسير في البطاقة في الحالتين",
+        sToggle(a, a.store.showTafsir(), c -> a.store.setShowTafsir(c), "عرض التفسير"), null));
+    sDiv(a, g3);
+    g3.addView(sRow(a, R.drawable.ic_bookmark_on, "التفسير الافتراضي", null,
+        segmented(a, new String[] {"الميسر", "الجلالين"}, a.store.tafsirEd().equals("ar.jalalayn") ? 1 : 0, i -> {
+          a.store.setTafsirEd(Api.TAFSIR_IDS[i]);
+          a.showShell(false);
+        }), null));
+    sDiv(a, g3);
     long bytes = Api.tafsirBytes();
     String size = bytes < 1024 ? arDigits(bytes + "") + " بايت" : bytes < 1048576 ? arDigits(String.format(java.util.Locale.US, "%.1f", bytes / 1024.0)) + " ك.ب" : arDigits(String.format(java.util.Locale.US, "%.1f", bytes / 1048576.0)) + " م.ب";
-    TextView clr = Ui.button(a, "مسح بيانات التفسير المحفوظة على الجهاز · " + size, Ui.chip(), Ui.text());
-    clr.setTextSize(14);
-    clr.setOnClickListener(v -> Ui.confirm(a, "مسح بيانات التفسير", "سيُحذف التفسير المحفوظ على الجهاز (" + size + ")، ويُحمَّل من جديد عند الحاجة وتوفر الإنترنت.", "مسح", () -> {
+    TextView clr = Ui.tv(a, "مسح", 13, Ui.goldText(), true);
+    clr.setBackground(Ui.rect(Color.TRANSPARENT, 14, Ui.withAlpha(Ui.GOLD_LINE, 0.55f), 1f));
+    clr.setPadding(Ui.dp(14), Ui.dp(6), Ui.dp(14), Ui.dp(6));
+    clr.setClickable(true);
+    final String sizeF = size;
+    clr.setOnClickListener(v -> Ui.confirm(a, "مسح بيانات التفسير", "سيُحذف التفسير المحفوظ على الجهاز (" + sizeF + ")، ويُحمَّل من جديد عند الحاجة وتوفر الإنترنت.", "مسح", () -> {
       a.api.clearTafsir();
       Ui.toast(a, "تم مسح بيانات التفسير");
       a.showShell(false);
     }));
-    LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
-    cl.topMargin = Ui.dp(10);
-    td.addView(clr, cl);
-    col.addView(td);
+    Ui.press(clr);
+    g3.addView(sRow(a, R.drawable.ic_download, "بيانات التفسير المحفوظة", size, clr, null));
 
-    // 6. adhkar and tasbih
-    LinearLayout vb = card(a, "الأذكار والمسبحة");
-    vb.addView(toggleRow(a, "اهتزاز عند كل تسبيحة", "اهتزاز خفيف عند الضغط", a.store.vibrate(), c -> a.store.setVibrate(c), "اهتزاز المسبحة"));
-    vb.addView(toggleRow(a, "الانتقال التلقائي للذكر التالي", "بعد ثانية من اكتمال العدد", a.store.autoAdvance(), c -> a.store.setAutoAdvance(c), "الانتقال التلقائي للذكر التالي"));
-    col.addView(vb);
+    // 4. adhkar and tasbih
+    LinearLayout g4 = sGroup(a, col, "الأذكار والمسبحة");
+    g4.addView(sRow(a, R.drawable.ic_sparkle, "اهتزاز عند كل تسبيحة", "اهتزاز خفيف عند الضغط",
+        sToggle(a, a.store.vibrate(), c -> a.store.setVibrate(c), "اهتزاز المسبحة"), null));
+    sDiv(a, g4);
+    g4.addView(sRow(a, R.drawable.ic_next, "الانتقال التلقائي للذكر التالي", "بعد ثانية من اكتمال العدد",
+        sToggle(a, a.store.autoAdvance(), c -> a.store.setAutoAdvance(c), "الانتقال التلقائي"), null));
 
-    // 6b. reminders
-    col.addView(remindersCard(a));
+    // 5. notifications
+    int nOn = 0;
+    for (String id : Notifs.IDS) if (a.store.nOn(id)) nOn++;
+    String remSummary = nOn == 0 ? "لا تذكيرات مفعّلة" : nOn == 1 ? "تذكير واحد مفعّل" : nOn == 2 ? "تذكيران مفعّلان" : arDigits(nOn + "") + " تذكيرات مفعّلة";
+    LinearLayout g5 = sGroup(a, col, "الإشعارات");
+    g5.addView(sRow(a, R.drawable.ic_clock, "التذكيرات", remSummary, sChevron(a), () -> goSub(a, 1)));
+    sDiv(a, g5);
+    g5.addView(sRow(a, R.drawable.ic_settings, "متقدم", "التحديثات، البطارية، التشخيص", sChevron(a), () -> goSub(a, 2)));
 
-    // 7. about
-    LinearLayout ab = card(a, "عن التطبيق");
-    LinearLayout ar = new LinearLayout(a);
-    ar.setGravity(Gravity.CENTER_VERTICAL);
+    // 6. about
+    LinearLayout g6 = sGroup(a, col, "عن التطبيق");
+    LinearLayout ab = new LinearLayout(a);
+    ab.setGravity(Gravity.CENTER_VERTICAL);
+    ab.setMinimumHeight(Ui.dp(60));
+    ab.setPadding(Ui.dp(12), Ui.dp(6), Ui.dp(12), Ui.dp(6));
     android.widget.ImageView logo = new android.widget.ImageView(a);
     logo.setImageResource(R.drawable.ic_launcher_fg);
     logo.setBackground(Ui.rect(Ui.EMERALD, 12, 0, 0));
     logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-    ar.addView(logo, new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(48)));
+    ab.addView(logo, new LinearLayout.LayoutParams(Ui.dp(44), Ui.dp(44)));
     LinearLayout at = new LinearLayout(a);
     at.setOrientation(LinearLayout.VERTICAL);
-    at.addView(Ui.tv(a, "تطبيق القرآن الكريم", 22, Ui.text(), true));
-    at.addView(Ui.ui(a, "الإصدار " + a.versionName, 14, Ui.text(), true));
-    at.addView(Ui.ui(a, "تطوير: ZA ID LH", 14, Ui.sub(), false));
+    at.addView(Ui.tv(a, "تطبيق القرآن الكريم", 16, Ui.text(), true));
+    at.addView(Ui.ui(a, "الإصدار " + a.versionName, 13, Ui.sub(), false));
     LinearLayout.LayoutParams atl = new LinearLayout.LayoutParams(0, -2, 1f);
-    atl.setMarginStart(Ui.dp(14));
-    ar.addView(at, atl);
-    ab.addView(ar);
-    col.addView(ab);
+    atl.setMarginStart(Ui.dp(12));
+    ab.addView(at, atl);
+    ab.addView(sChevron(a));
+    ab.setClickable(true);
+    ab.setOnClickListener(v -> goSub(a, 3));
+    Ui.press(ab);
+    g6.addView(ab);
 
+    final ScrollView sv = scroll(a, col);
+    // collapsing title: a pinned bar fades in as the big title scrolls away
+    final LinearLayout bar = new LinearLayout(a);
+    bar.setGravity(Gravity.CENTER_VERTICAL);
+    bar.setBackgroundColor(Ui.barSolid());
+    bar.setElevation(Ui.dp(4));
+    bar.setPadding(Ui.dp(16), 0, Ui.dp(16), 0);
+    bar.addView(Ui.tv(a, "الإعدادات", 18, Ui.onBar(), true));
+    bar.setAlpha(0f);
+    f.addView(sv, new FrameLayout.LayoutParams(-1, -1));
+    f.addView(bar, new FrameLayout.LayoutParams(-1, Ui.dp(52)));
+    sv.setOnScrollChangeListener((v, x, y, ox, oy) -> {
+      float t = Math.min(1f, y / (float) Ui.dp(64));
+      bar.setAlpha(t);
+      big.setAlpha(1f - t);
+      big.setTranslationY(-y * 0.35f);
+    });
+    shellAdd(a, f);
+  }
+
+  // ---- reminders sub-screen ----
+
+  static void remindersScreen(final MainActivity a) {
+    a.shellContent.addView(subHeader(a, "التذكيرات"));
+    LinearLayout col = page(a);
+
+    // permission status card
+    boolean enabled = a.notifsOn();
+    LinearLayout pc = new LinearLayout(a);
+    pc.setOrientation(LinearLayout.VERTICAL);
+    pc.setPadding(Ui.dp(14), Ui.dp(12), Ui.dp(14), Ui.dp(12));
+    LinearLayout.LayoutParams pcl = new LinearLayout.LayoutParams(-1, -2);
+    pcl.bottomMargin = Ui.dp(18);
+    pc.setLayoutParams(pcl);
+    if (enabled) {
+      pc.setBackground(Ui.rect(Ui.withAlpha(Ui.PRIMARY, 0.14f), 14, Ui.withAlpha(Ui.PRIMARY, 0.4f), 1f));
+      LinearLayout b = new LinearLayout(a);
+      b.setGravity(Gravity.CENTER_VERTICAL);
+      b.addView(Ui.icon(a, R.drawable.ic_check, 20, Ui.dark ? Ui.PRIMARY : 0xFF1F6B52), new LinearLayout.LayoutParams(Ui.dp(20), Ui.dp(20)));
+      TextView t = Ui.ui(a, "الإشعارات مفعّلة", 15, Ui.dark ? Ui.PRIMARY : 0xFF1F6B52, true);
+      LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
+      tl.setMarginStart(Ui.dp(8));
+      b.addView(t, tl);
+      pc.addView(b);
+    } else {
+      pc.setBackground(Ui.rect(Ui.withAlpha(Ui.GOLD, 0.12f), 14, Ui.withAlpha(Ui.GOLD_LINE, 0.5f), 1f));
+      pc.addView(Ui.ui(a, "الإشعارات غير مفعّلة للتطبيق في النظام، لذلك لن يظهر أي إشعار", 14, Ui.goldText(), true));
+      TextView allow = Ui.button(a, "السماح بالإشعارات", Ui.GOLD, Ui.ON_GOLD);
+      allow.setTextSize(14);
+      allow.setOnClickListener(v -> a.askNotifications());
+      LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, -2);
+      al.topMargin = Ui.dp(10);
+      pc.addView(allow, al);
+    }
+    col.addView(pc);
+
+    // one row per reminder: title + repeat summary, time chip and toggle on the left
+    int[] ric = {R.drawable.ic_sun, R.drawable.ic_moon, R.drawable.ic_book, R.drawable.ic_mosque};
+    LinearLayout g = sGroup(a, col, "التذكيرات");
+    for (int i = 0; i < Notifs.IDS.length; i++) {
+      final String id = Notifs.IDS[i];
+      final boolean on = a.store.nOn(id);
+      final int h = a.store.nHour(id, Notifs.defHour(id)), m = a.store.nMin(id, Notifs.defMin(id));
+      LinearLayout ctl = new LinearLayout(a);
+      ctl.setGravity(Gravity.CENTER_VERTICAL);
+      final TextView chipT = Ui.tv(a, fmtTime(h, m), 13, on ? Ui.goldText() : Ui.sub(), true);
+      chipT.setBackground(Ui.rect(Ui.withAlpha(Ui.GOLD, on ? 0.16f : 0.06f), 16, 0, 0));
+      chipT.setPadding(Ui.dp(12), Ui.dp(6), Ui.dp(12), Ui.dp(6));
+      chipT.setAlpha(on ? 1f : 0.45f);
+      chipT.setClickable(on);
+      chipT.setContentDescription("وقت التذكير");
+      chipT.setOnClickListener(v -> {
+        if (!a.store.nOn(id)) return;
+        int theme = Ui.dark ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert;
+        new android.app.TimePickerDialog(a, theme, (tp, hh, mm) -> {
+          a.store.setNTime(id, hh, mm);
+          a.store.nDone(id);
+          Notifs.schedule(a, id);
+          a.showShell(false);
+        }, h, m, false).show();
+      });
+      ctl.addView(chipT);
+      LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(Ui.dp(56), Ui.dp(48));
+      tl.setMarginStart(Ui.dp(4));
+      Toggle tg = new Toggle(a, on);
+      tg.setContentDescription(Notifs.label(id));
+      tg.setOnChange(c -> {
+        a.store.setNOn(id, c);
+        if (c) a.askNotifications();
+        Notifs.schedule(a, id);
+        a.ui.postDelayed(() -> a.showShell(false), 220);
+      });
+      ctl.addView(tg, tl);
+      g.addView(sRow(a, ric[i], Notifs.label(id), Notifs.sub(id), ctl, null));
+      if (i < Notifs.IDS.length - 1) sDiv(a, g);
+    }
+
+    TextView test = Ui.tv(a, "جرّب إشعاراً الآن", 14, Ui.goldText(), true);
+    test.setGravity(Gravity.CENTER);
+    test.setBackground(Ui.rect(Color.TRANSPARENT, 14, Ui.withAlpha(Ui.GOLD_LINE, 0.55f), 1f));
+    test.setPadding(0, Ui.dp(12), 0, Ui.dp(12));
+    test.setClickable(true);
+    test.setOnClickListener(v -> {
+      if (a.notifsOn()) {
+        Notifs.post(a, "morning", true);
+        a.ui.postDelayed(() -> Notifs.postPlainTest(a), 3000);
+        Ui.toast(a, "أُرسل إشعار تذكير تجريبي، وبعد ٣ ثوانٍ إشعار اختبار");
+      } else {
+        Ui.toast(a, "الإشعارات غير مفعّلة، فعّلها أولاً");
+        a.askNotifications();
+      }
+    });
+    Ui.press(test);
+    col.addView(test);
+    TextView note = Ui.ui(a, "تعمل التذكيرات في أوقات ثابتة تختارها، وقد يتأخر النظام بضع دقائق لتوفير البطارية.", 12, Ui.sub(), false);
+    note.setGravity(Gravity.CENTER);
+    note.setPadding(0, Ui.dp(10), 0, 0);
+    col.addView(note);
+    shellAdd(a, scroll(a, col));
+  }
+
+  // ---- advanced sub-screen ----
+
+  static void advancedScreen(final MainActivity a) {
+    a.shellContent.addView(subHeader(a, "متقدم"));
+    LinearLayout col = page(a);
+
+    // 1. updates
+    LinearLayout g1 = sGroup(a, col, "التحديثات");
+    g1.addView(sRow(a, R.drawable.ic_download, "إشعار التحديثات", "إشعار واحد لكل إصدار جديد",
+        sToggle(a, a.store.updOn(), on -> {
+          a.store.setUpdOn(on);
+          if (on) a.askNotifications();
+          UpdateJob.schedule(a);
+        }, "إشعار التحديثات"), null));
+    sDiv(a, g1);
+    g1.addView(sRow(a, R.drawable.ic_clock, "تكرار فحص التحديث", null, sValue(a, freqLabel(a.store.updMin())), () -> freqSheet(a)));
+    sDiv(a, g1);
+    g1.addView(sRow(a, R.drawable.ic_repeat, "الفحص المستمر في الخلفية", "خدمة بإشعار صامت صغير كحل أخير",
+        "الأنظمة تحدّ من التشغيل في الخلفية: الحد الأدنى للفحص في الخلفية ١٥ دقيقة مهما كان التكرار المختار. هذه الخدمة تُبقي الفحص يعمل إن أوقف النظام الجدولة، وتظهر إشعاراً صامتاً صغيراً يمكنك إيقافه بإطفاء هذا المفتاح.",
+        sToggle(a, a.store.keepSvc(), on -> {
+          a.store.setKeepSvc(on);
+          UpdateJob.schedule(a);
+        }, "الفحص المستمر في الخلفية"), null));
+
+    // 2. battery and running
+    LinearLayout g2 = sGroup(a, col, "البطارية والتشغيل");
+    final boolean ign = batteryIgnored(a);
+    g2.addView(sRow(a, R.drawable.ic_sun, "استثناء التطبيق من توفير البطارية", ign ? "التطبيق مُستثنى ✓" : "غير مُستثنى بعد",
+        sChevron(a), () -> {
+          if (batteryIgnored(a)) { Ui.toast(a, "التطبيق مُستثنى بالفعل"); return; }
+          try { a.startActivity(new android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + a.getPackageName()))); }
+          catch (Exception e) { try { a.startActivity(new android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception e2) { openAppInfo(a); } }
+        }));
+    sDiv(a, g2);
+    g2.addView(sRow(a, R.drawable.ic_up, "التشغيل التلقائي ومعلومات التطبيق", "يفتح إعدادات النظام",
+        sChevron(a), () -> openAutoStart(a)));
+    col.addView(troubleCard(a));
+
+    // 3. diagnostics
+    LinearLayout g3 = sGroup(a, col, "التشخيص");
+    g3.addView(sRow(a, R.drawable.ic_check, "تشخيص الإشعارات", "حالة كل شرط بعلامة صح أو تنبيه",
+        sChevron(a), () -> showNotifDiagnostics(a)));
+
+    // 4. reset
+    TextView reset = Ui.tv(a, "إعادة ضبط الإعدادات", 14, Ui.goldText(), true);
+    reset.setGravity(Gravity.CENTER);
+    reset.setBackground(Ui.rect(Ui.withAlpha(Ui.GOLD, 0.07f), 14, Ui.withAlpha(Ui.GOLD_LINE, 0.4f), 1f));
+    reset.setPadding(0, Ui.dp(13), 0, Ui.dp(13));
+    reset.setClickable(true);
+    reset.setOnClickListener(v -> Ui.confirm(a, "إعادة ضبط الإعدادات", "تعود كل الإعدادات إلى الوضع الافتراضي. تبقى العلامات وموضع القراءة وعدّادات الأذكار كما هي.", "إعادة ضبط", () -> {
+      a.store.resetSettings();
+      Ui.dark = a.store.dark();
+      Arabic.latin = a.store.latin();
+      UpdateJob.schedule(a);
+      Notifs.scheduleAll(a);
+      Ui.toast(a, "تمت إعادة ضبط الإعدادات");
+      a.showShell(false);
+    }));
+    Ui.press(reset);
+    LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
+    rl.topMargin = Ui.dp(6);
+    col.addView(reset, rl);
+    shellAdd(a, scroll(a, col));
+  }
+
+  /** Collapsible "if reminders don't arrive" card: auto-expanded on Oppo/Realme/Xiaomi/Samsung, collapsed elsewhere. */
+  static LinearLayout troubleCard(final MainActivity a) {
+    String man = android.os.Build.MANUFACTURER.toLowerCase(java.util.Locale.US);
+    boolean oem = man.contains("oppo") || man.contains("realme") || man.contains("xiaomi") || man.contains("redmi") || man.contains("samsung");
+    final LinearLayout c = new LinearLayout(a);
+    c.setOrientation(LinearLayout.VERTICAL);
+    c.setBackground(Ui.cardBg());
+    c.setPadding(Ui.dp(12), Ui.dp(6), Ui.dp(12), Ui.dp(6));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.bottomMargin = Ui.dp(18);
+    c.setLayoutParams(lp);
+    final LinearLayout steps = new LinearLayout(a);
+    steps.setOrientation(LinearLayout.VERTICAL);
+    steps.setVisibility(oem ? View.VISIBLE : View.GONE);
+    LinearLayout hd = new LinearLayout(a);
+    hd.setGravity(Gravity.CENTER_VERTICAL);
+    hd.setMinimumHeight(Ui.dp(48));
+    FrameLayout ic = new FrameLayout(a);
+    ic.setBackground(Ui.oval(Ui.withAlpha(Ui.GOLD, 0.16f), 0, 0));
+    ic.addView(Ui.icon(a, R.drawable.ic_error, 20, Ui.goldText()), new FrameLayout.LayoutParams(Ui.dp(20), Ui.dp(20), Gravity.CENTER));
+    hd.addView(ic, new LinearLayout.LayoutParams(Ui.dp(36), Ui.dp(36)));
+    TextView t = Ui.ui(a, "إذا لم تصلك التذكيرات", 15, Ui.text(), true);
+    LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
+    tl.setMarginStart(Ui.dp(12));
+    hd.addView(t, tl);
+    final android.widget.ImageView ch = Ui.icon(a, R.drawable.ic_down, 20, Ui.sub());
+    ch.setRotation(oem ? 180f : 0f);
+    hd.addView(ch, new LinearLayout.LayoutParams(Ui.dp(20), Ui.dp(20)));
+    hd.setClickable(true);
+    hd.setOnClickListener(v -> {
+      boolean show = steps.getVisibility() != View.VISIBLE;
+      steps.setVisibility(show ? View.VISIBLE : View.GONE);
+      ch.animate().rotation(show ? 180f : 0f).setDuration(160).start();
+    });
+    Ui.press(hd);
+    c.addView(hd);
+    String[] pts = {
+        "التشغيل التلقائي ← تفعيل",
+        "استخدام البطارية ← السماح بالنشاط في الخلفية",
+        "قفل التطبيق في قائمة التطبيقات الأخيرة",
+        "قد تختلف التسميات حسب إصدار النظام"};
+    for (String pt : pts) {
+      LinearLayout r = new LinearLayout(a);
+      r.setPadding(Ui.dp(6), Ui.dp(4), Ui.dp(6), Ui.dp(4));
+      View dot = new View(a);
+      dot.setBackground(Ui.oval(Ui.GOLD, 0, 0));
+      LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(Ui.dp(6), Ui.dp(6));
+      dl.topMargin = Ui.dp(7);
+      r.addView(dot, dl);
+      TextView bt = Ui.ui(a, pt, 13, Ui.sub(), false);
+      LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, -2, 1f);
+      bl.setMarginStart(Ui.dp(10));
+      r.addView(bt, bl);
+      steps.addView(r);
+    }
+    c.addView(steps);
+    return c;
+  }
+
+  // ---- about sub-screen ----
+
+  static void aboutScreen(final MainActivity a) {
+    a.shellContent.addView(subHeader(a, "عن التطبيق"));
+    LinearLayout col = page(a);
+    col.setGravity(Gravity.CENTER_HORIZONTAL);
+
+    android.widget.ImageView logo = new android.widget.ImageView(a);
+    logo.setImageResource(R.drawable.ic_launcher_fg);
+    logo.setBackground(Ui.rect(Ui.EMERALD, 20, 0, 0));
+    logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+    LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(Ui.dp(88), Ui.dp(88));
+    ll.topMargin = Ui.dp(18);
+    col.addView(logo, ll);
+    TextView nm = Ui.tv(a, "تطبيق القرآن الكريم", 22, Ui.text(), true);
+    nm.setPadding(0, Ui.dp(14), 0, 0);
+    col.addView(nm);
+    col.addView(Ui.ui(a, "الإصدار " + a.versionName, 14, Ui.text(), true));
+    TextView dev = Ui.ui(a, "تطوير: \u2066ZA ID LH\u2069", 14, Ui.sub(), false);
+    col.addView(dev);
+
+    LinearLayout g1 = sGroup(a, col, "المصادر");
+    TextView src = Ui.ui(a, "نص القرآن وبيانات الآيات والتفسير من Al Quran Cloud (alquran.cloud)، والتلاوات الكاملة وقائمة القرّاء من mp3quran.net، وتلاوات الآية بآية من cdn.islamic.network. حقوق التلاوات لأصحابها، وتُبثّ ولا تُحفظ في التطبيق.", 13, Ui.sub(), false);
+    src.setLineSpacing(0f, 1.35f);
+    src.setPadding(Ui.dp(10), Ui.dp(8), Ui.dp(10), Ui.dp(10));
+    g1.addView(src);
+
+    TextView updBtn = Ui.button(a, "التحقق من وجود تحديث", Ui.chip(), Ui.text());
+    updBtn.setTextSize(14);
+    updBtn.setOnClickListener(v -> {
+      updBtn.setEnabled(false);
+      updBtn.setText("جارٍ التحقق…");
+      a.io.execute(() -> {
+        JSONObject found = null;
+        try {
+          JSONObject j = new JSONObject(Api.httpGet(MainActivity.UPDATE_URL));
+          if (j.getInt("versionCode") > a.versionCode && j.getString("apkUrl").startsWith("https://")) found = j;
+        } catch (Exception ignored) { }
+        final JSONObject u = found;
+        a.ui.post(() -> {
+          updBtn.setEnabled(true);
+          updBtn.setText("التحقق من وجود تحديث");
+          if (u != null) a.showUpdate(u);
+          else Ui.toast(a, "لا يوجد تحديث جديد، أنت على أحدث إصدار");
+        });
+      });
+    });
+    LinearLayout.LayoutParams ul = new LinearLayout.LayoutParams(-1, -2);
+    ul.topMargin = Ui.dp(6);
+    col.addView(updBtn, ul);
     shellAdd(a, scroll(a, col));
   }
 
@@ -343,114 +937,6 @@ final class Screens {
     int theme = Ui.dark ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert;
     new android.app.AlertDialog.Builder(a, theme).setTitle("تشخيص الإشعارات").setView(sv).setPositiveButton("إغلاق", null)
         .setNeutralButton("تحديث", (dd, w) -> showNotifDiagnostics(a)).show();
-  }
-
-  static LinearLayout remindersCard(final MainActivity a) {
-    LinearLayout c = card(a, "التذكيرات");
-    boolean enabled = a.notifsOn();
-    TextView w = Ui.ui(a, enabled ? "الإشعارات مفعّلة للتطبيق في النظام" : "الإشعارات غير مفعّلة للتطبيق في النظام، لذلك لن يظهر أي إشعار", 14, enabled ? Ui.sub() : Ui.goldText(), !enabled);
-    c.addView(w);
-    TextView open = Ui.button(a, enabled ? "فتح إعدادات الإشعارات" : "تفعيل الإشعارات", Ui.chip(), Ui.text());
-    open.setTextSize(14);
-    open.setOnClickListener(v -> { if (enabled) a.openNotifSettings(); else a.askNotifications(); });
-    LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(-1, -2);
-    ol.topMargin = Ui.dp(8);
-    ol.bottomMargin = Ui.dp(8);
-    c.addView(open, ol);
-    for (final String id : Notifs.IDS) {
-      c.addView(toggleRow(a, Notifs.label(id), Notifs.sub(id), a.store.nOn(id), on -> {
-        a.store.setNOn(id, on);
-        if (on) a.askNotifications();
-        Notifs.schedule(a, id);
-        a.ui.postDelayed(() -> a.showShell(false), 220);
-      }, Notifs.label(id)));
-      if (a.store.nOn(id)) {
-        final int h = a.store.nHour(id, Notifs.defHour(id)), m = a.store.nMin(id, Notifs.defMin(id));
-        TextView t = Ui.button(a, "الوقت: " + fmtTime(h, m), Ui.chip(), Ui.text());
-        t.setTextSize(14);
-        t.setOnClickListener(v -> {
-          int theme = Ui.dark ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert;
-          new android.app.TimePickerDialog(a, theme, (tp, hh, mm) -> {
-            a.store.setNTime(id, hh, mm);
-            a.store.nDone(id);
-            Notifs.schedule(a, id);
-            a.showShell(false);
-          }, h, m, false).show();
-        });
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, -2);
-        tl.bottomMargin = Ui.dp(8);
-        c.addView(t, tl);
-      }
-    }
-    c.addView(toggleRow(a, "إشعار التحديثات", "فحص التحديثات تلقائياً، وإشعار واحد لكل إصدار جديد", a.store.updOn(), on -> {
-      a.store.setUpdOn(on);
-      if (on) a.askNotifications();
-      UpdateJob.schedule(a);
-    }, "إشعار التحديثات"));
-    final int[] mins = {1, 15, 60, 360};
-    final String[] mlab = {"كل دقيقة", "كل ١٥ دقيقة", "كل ساعة", "كل ٦ ساعات"};
-    int cur = a.store.updMin(), ci = 1;
-    for (int i = 0; i < mins.length; i++) if (mins[i] == cur) ci = i;
-    final TextView every = Ui.button(a, "تكرار فحص التحديث: " + mlab[ci], Ui.chip(), Ui.text());
-    every.setTextSize(14);
-    every.setOnClickListener(v -> {
-      Runnable[] acts = new Runnable[mins.length];
-      for (int i = 0; i < mins.length; i++) { final int k = i; acts[i] = () -> { a.store.setUpdMin(mins[k]); UpdateJob.schedule(a); every.setText("تكرار فحص التحديث: " + mlab[k]); }; }
-      Ui.menu(a, "تكرار فحص التحديث", mlab, acts);
-    });
-    LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(-1, -2);
-    el.topMargin = Ui.dp(8);
-    c.addView(every, el);
-    TextView en = Ui.tv(a, "الفحص كل دقيقة يعمل فقط أثناء فتح التطبيق أو تشغيل التلاوة. في الخلفية يحدّده أندرويد بحد أدنى ١٥ دقيقة.", 12, Ui.sub(), false);
-    en.setPadding(0, Ui.dp(6), 0, 0);
-    c.addView(en);
-    c.addView(toggleRow(a, "فحص مستمر في الخلفية", "خدمة بإشعار صامت صغير تفحص التحديث بانتظام، كحل أخير إذا أوقف النظام الفحص", a.store.keepSvc(), on -> {
-      a.store.setKeepSvc(on);
-      UpdateJob.schedule(a);
-    }, "فحص مستمر في الخلفية"), el);
-    final boolean ign = batteryIgnored(a);
-    TextView bat = Ui.button(a, ign ? "توفير البطارية: التطبيق مُستثنى ✓" : "استثناء التطبيق من توفير البطارية", Ui.chip(), Ui.text());
-    bat.setTextSize(14);
-    bat.setOnClickListener(v -> {
-      if (batteryIgnored(a)) { Ui.toast(a, "التطبيق مُستثنى بالفعل"); return; }
-      try { a.startActivity(new android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + a.getPackageName()))); }
-      catch (Exception e) { try { a.startActivity(new android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception e2) { openAppInfo(a); } }
-    });
-    LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, -2);
-    bl.topMargin = Ui.dp(8);
-    c.addView(bat, bl);
-    TextView auto = Ui.button(a, "التشغيل التلقائي ومعلومات التطبيق", Ui.chip(), Ui.text());
-    auto.setTextSize(14);
-    auto.setOnClickListener(v -> openAutoStart(a));
-    c.addView(auto, bl);
-    TextView hint = Ui.tv(a, "في أجهزة Oppo / Realme (ColorOS) غالباً يلزم: التشغيل التلقائي ← تفعيل، واستخدام البطارية ← السماح بالنشاط في الخلفية، وقفل التطبيق في قائمة التطبيقات الأخيرة. قد تختلف التسميات حسب إصدار النظام.", 12, Ui.sub(), false);
-    hint.setPadding(0, Ui.dp(6), 0, 0);
-    c.addView(hint);
-    TextView test = Ui.button(a, "جرّب إشعاراً الآن", Ui.chip(), Ui.text());
-    test.setTextSize(14);
-    test.setOnClickListener(v -> {
-      if (a.notifsOn()) {
-        Notifs.post(a, "morning", true);
-        a.ui.postDelayed(() -> Notifs.postPlainTest(a), 3000);
-        Ui.toast(a, "أُرسل إشعار تذكير تجريبي، وبعد ٣ ثوانٍ إشعار اختبار. افتح «تشخيص الإشعارات» لرؤية النتيجة");
-      } else {
-        Ui.toast(a, "الإشعارات غير مفعّلة، فعّلها أولاً");
-        a.askNotifications();
-      }
-    });
-    LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(-1, -2);
-    xl.topMargin = Ui.dp(8);
-    c.addView(test, xl);
-    TextView diag = Ui.button(a, "تشخيص الإشعارات", Ui.chip(), Ui.text());
-    diag.setTextSize(14);
-    diag.setOnClickListener(v -> showNotifDiagnostics(a));
-    LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, -2);
-    dl.topMargin = Ui.dp(8);
-    c.addView(diag, dl);
-    TextView note = Ui.ui(a, "تعمل التذكيرات في أوقات ثابتة تختارها، وقد يتأخر النظام بضع دقائق لتوفير البطارية.", 12, Ui.sub(), false);
-    note.setPadding(0, Ui.dp(8), 0, 0);
-    c.addView(note);
-    return c;
   }
 
   // ---------- data ----------

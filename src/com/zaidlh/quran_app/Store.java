@@ -97,7 +97,7 @@ final class Store {
   void setKeepSvc(boolean v) { p.edit().putBoolean("keep_svc", v).apply(); }
   boolean fullAudio() { return p.getBoolean("full_audio", true); }
   void setFullAudio(boolean v) { p.edit().putBoolean("full_audio", v).apply(); }
-  int updMin() { return p.getInt("upd_every_min", 15); }
+  int updMin() { return p.getInt("upd_every_min", 360); }
   void setUpdMin(int m) { p.edit().putInt("upd_every_min", m).apply(); }
   int updNotified() { return p.getInt("upd_notified_vc", 0); }
   void setUpdNotified(int vc) { p.edit().putInt("upd_notified_vc", vc).apply(); }
@@ -111,6 +111,17 @@ final class Store {
   void setNTime(String id, int h, int m) { p.edit().putInt("n_" + id + "_h", h).putInt("n_" + id + "_m", m).apply(); }
   boolean nDone(String id) { return p.getBoolean("n_" + id + "_done_" + day(), false); }
   void setNDone(String id) { p.edit().putBoolean("n_" + id + "_done_" + day(), true).apply(); }
+
+  /** Clears every setting back to its default; keeps bookmarks, last-read position and adhkar/tasbih counters. */
+  void resetSettings() {
+    java.util.Set<String> keep = new java.util.HashSet<>(java.util.Arrays.asList("lr_surah", "lr_ayah", "bookmarks", "last_reset"));
+    SharedPreferences.Editor e = p.edit();
+    for (String k : p.getAll().keySet()) {
+      if (keep.contains(k) || k.startsWith("tg_") || k.startsWith("tc_") || k.startsWith("tt_") || k.startsWith("d_")) continue;
+      e.remove(k);
+    }
+    e.apply();
+  }
 
   // ---- v2.4.1 ----
   boolean latin() { return p.getBoolean("latin_digits", false); }

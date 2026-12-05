@@ -20,7 +20,8 @@ public final class UpdateJob extends JobService {
     try {
       JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
       js.cancel(7001);
-      if (!new Store(c).updOn()) { js.cancel(JOB_ID); return; }
+      Store st = new Store(c);
+      if (!st.updOn() || st.updMin() <= 0) { js.cancel(JOB_ID); return; }
       JobInfo pend = js.getPendingJob(JOB_ID);
       if (pend != null && pend.getIntervalMillis() == bgMs(c)) return;
       if (pend != null) js.cancel(JOB_ID);
@@ -45,7 +46,7 @@ public final class UpdateJob extends JobService {
     final Context c = c0.getApplicationContext();
     if (fgTick != null) FG.removeCallbacks(fgTick);
     fgTick = null;
-    if (!(fgApp || fgSvc) || !new Store(c).updOn()) return;
+    if (!(fgApp || fgSvc) || !new Store(c).updOn() || new Store(c).updMin() <= 0) return;
     final long every = new Store(c).updMin() * 60L * 1000;
     fgTick = new Runnable() { @Override public void run() {
       if (!(fgApp || fgSvc)) return;
@@ -85,7 +86,7 @@ public final class UpdateJob extends JobService {
     try {
       android.app.AlarmManager am = (android.app.AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
       android.app.PendingIntent pi = android.app.PendingIntent.getBroadcast(c, 79, new android.content.Intent(A_CHECK).setComponent(new ComponentName(c, NotifReceiver.class)).putExtra("id", "update"), android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
-      if (!new Store(c).updOn()) { am.cancel(pi); return; }
+      if (!new Store(c).updOn() || new Store(c).updMin() <= 0) { am.cancel(pi); return; }
       long at = System.currentTimeMillis() + delayMs;
       String kind = "inexact";
       try {

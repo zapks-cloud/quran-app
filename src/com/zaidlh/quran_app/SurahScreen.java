@@ -44,7 +44,11 @@ final class SurahScreen {
   final boolean basmala;
   BaseAdapter adapter;
   FrameLayout body;
-  LinearLayout player, fullBox, miniRow, info;
+  LinearLayout player, fullBox, miniRow, info, headBar;
+  PagePager pager;
+  FrameLayout backFab;
+  boolean zen;
+  int oldSysUi = -1, lastPad;
   ProgressBar statusSpin;
   View loader, footer, errorBox;
   boolean collapsed, singleOnly, destroyed, tickerOn, mpReady;
@@ -132,6 +136,7 @@ final class SurahScreen {
 
   void build() {
     LinearLayout head = new LinearLayout(a);
+    headBar = head;
     head.setOrientation(LinearLayout.VERTICAL);
     head.setBackgroundColor(Ui.barSolid());
     head.setElevation(Ui.dp(4));
@@ -194,6 +199,21 @@ final class SurahScreen {
     list.addFooterView(footer, null, false);
     body.addView(list, new FrameLayout.LayoutParams(-1, -1));
 
+    // book-style page flipper for the mushaf page mode (replaces the list while page mode is on)
+    pager = new PagePager(a, new PagePager.Host() {
+      public int count() { return Mushaf.starts == null || ayahs == null ? 0 : Mushaf.pageCount(n); }
+      public View page(int index, View reuse) {
+        android.widget.ScrollView sv = new android.widget.ScrollView(a);
+        sv.setFillViewport(true);
+        sv.addView(pageRow(Mushaf.firstPage(n) + index));
+        return sv;
+      }
+      public void onPage(int index) { updateBackFab(); }
+      public void onUserTouch() { userScrollAt = System.currentTimeMillis(); }
+    });
+    pager.setVisibility(View.GONE);
+    body.addView(pager, new FrameLayout.LayoutParams(-1, -1));
+
     // loading: spinner (32dp, mint) + text, then 4 skeleton cards with shimmer
     LinearLayout ld = new LinearLayout(a);
     ld.setOrientation(LinearLayout.VERTICAL);
@@ -224,6 +244,19 @@ final class SurahScreen {
     player.setPadding(Ui.dp(16), Ui.dp(6), Ui.dp(16), Ui.dp(12));
     body.addView(player, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
     player.addOnLayoutChangeListener((v, l, tp, rr, bb, ol, ot, or2, ob) -> updateListPad());
+
+    // small floating button: appears after flipping away from the ayah being played/read, taps back to it
+    backFab = new FrameLayout(a);
+    backFab.setBackground(Ui.oval(Ui.GOLD, Ui.withAlpha(Ui.GOLD_LINE, 0.5f), 1f));
+    backFab.setElevation(Ui.dp(8));
+    backFab.addView(Ui.icon(a, R.drawable.ic_bookmark, 22, Ui.ON_GOLD), new FrameLayout.LayoutParams(Ui.dp(22), Ui.dp(22), Gravity.CENTER));
+    backFab.setContentDescription("العودة إلى الآية الحالية");
+    backFab.setVisibility(View.GONE);
+    backFab.setOnClickListener(v -> { if (pager != null) { pager.setPage(curPageIndex(), true); updateBackFab(); } });
+    FrameLayout.LayoutParams bfl = new FrameLayout.LayoutParams(Ui.dp(46), Ui.dp(46), Gravity.BOTTOM | Gravity.START);
+    bfl.setMarginStart(Ui.dp(14));
+    bfl.bottomMargin = Ui.dp(180);
+    body.addView(backFab, bfl);
 
     int soft = Ui.withAlpha(Ui.WHITE, 0.14f);
     int bsoft = Ui.withAlpha(Ui.PRIMARY, 0.18f);
@@ -331,8 +364,8 @@ final class SurahScreen {
     row.setGravity(Gravity.CENTER);
     prevB = Ui.roundButton(a, R.drawable.ic_prev, Ui.onBar(), soft, 48);
     nextB = Ui.roundButton(a, R.drawable.ic_next, Ui.onBar(), soft, 48);
-    prevB.setContentDescription("السابقة");
-    nextB.setContentDescription("التالية");
+    prevB.setContentDescription("السورة السابقة");
+    nextB.setContentDescription("السورة التالية");
     playCircle = Ui.roundButton(a, R.drawable.ic_play, Ui.ON_PRIMARY, Ui.PRIMARY, 64);
     playCircle.setContentDescription("تشغيل السورة كاملة");
     playIcon = (android.widget.ImageView) playCircle.getChildAt(0);
@@ -486,7 +519,7 @@ final class SurahScreen {
           if (tSt != null) {
             int idx = 0;
             for (int i = 0; i < tSt.length; i++) { if (tSt[i] <= p + 60) idx = i; else break; }
-            if (idx != cur) { cur = idx; repeatDone = 0; playingIdx = cur; save(); if (adapter != null) adapter.notifyDataSetChanged(); scrollToCur(false); }
+            if (idx != cur) { cur = idx; repeatDone = 0; playingIdx = cur; save(); if (adapter != null) rowsChanged(); scrollToCur(false); }
           }
           updateBar();
           PlaybackService.sync(a);
@@ -500,7 +533,7 @@ final class SurahScreen {
     boolean was = playing;
     cur = k;
     save();
-    if (adapter != null) adapter.notifyDataSetChanged();
+    if (adapter != null) rowsChanged();
     scrollToCur(false);
     stop();
     if (was) play(); else updateBar();
@@ -517,6 +550,65 @@ final class SurahScreen {
     int pad = h + Ui.dp(24);
     ViewGroup.LayoutParams lp = footer.getLayoutParams();
     if (lp.height != pad) { lp.height = pad; footer.setLayoutParams(lp); list.requestLayout(); }
+    lastPad = pad;
+    if (pager != null && !zen) pager.setPadding(0, 0, 0, pad);
+    if (backFab != null) {
+      FrameLayout.LayoutParams fl = (FrameLayout.LayoutParams) backFab.getLayoutParams();
+      int bm = zen ? Ui.dp(24) : pad;
+      if (fl.bottomMargin != bm) { fl.bottomMargin = bm; backFab.setLayoutParams(fl); }
+    }
+  }
+
+  /** Page-mode helpers: immersive full-screen reading, the back-to-ayah button, and the page holding cur. */
+  int curPageIndex() {
+    if (Mushaf.starts == null || ayahs == null) return 0;
+    return Math.max(0, Math.min(Mushaf.pageCount(n) - 1, Mushaf.pageOf(n, cur + 1) - Mushaf.firstPage(n)));
+  }
+
+  void updateBackFab() {
+    if (backFab == null || pager == null) return;
+    boolean show = pageOn() && pager.getVisibility() == View.VISIBLE && pager.page() != curPageIndex();
+    backFab.setVisibility(show ? View.VISIBLE : View.GONE);
+  }
+
+  /** Shows the pager in page mode, the ayah list otherwise. */
+  void applyMode() {
+    if (pager == null || list == null) return;
+    if (pageOn()) {
+      list.setVisibility(View.GONE);
+      pager.setVisibility(View.VISIBLE);
+      pager.setPage(curPageIndex(), false);
+    } else {
+      pager.setVisibility(View.GONE);
+      list.setVisibility(View.VISIBLE);
+    }
+    updateBackFab();
+  }
+
+  /** Full-screen reading: a tap on the page hides (or brings back) the header, player and system bars. */
+  void setZen(boolean z) {
+    if (zen == z) return;
+    zen = z;
+    headBar.setVisibility(z ? View.GONE : View.VISIBLE);
+    player.setVisibility(z ? View.GONE : View.VISIBLE);
+    View d = a.getWindow().getDecorView();
+    if (z) {
+      oldSysUi = d.getSystemUiVisibility();
+      d.setSystemUiVisibility(oldSysUi | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+      if (pager != null) pager.setPadding(0, 0, 0, 0);
+    } else if (oldSysUi >= 0) {
+      d.setSystemUiVisibility(oldSysUi);
+      if (pager != null) pager.setPadding(0, 0, 0, lastPad);
+    }
+    updateListPad();
+    updateBackFab();
+  }
+
+  /** Notifies both the list adapter and the pager that the rows/pages changed (highlight moved, text updated). */
+  void rowsChanged() {
+    if (adapter != null) adapter.notifyDataSetChanged();
+    if (pager != null && pager.getVisibility() == View.VISIBLE) pager.refreshCurrent();
+    updateBackFab();
   }
 
   void setCollapsed(boolean c) {
@@ -548,7 +640,7 @@ final class SurahScreen {
     nextB.setAlpha(nOff ? 0.4f : 1f);
     kick();
     if (ayahs != null) status.setText("الآية " + Arabic.toAr(bc + 1) + " من " + Arabic.toAr(ayahs.length) + (est && full ? " · تقريبي" : ""));
-    if (adapter != null) adapter.notifyDataSetChanged();
+    if (adapter != null) rowsChanged();
     int pi = playing ? playingIdx : -1;
     if (pi != lastPlay) {
       lastPlay = pi;
@@ -680,7 +772,7 @@ final class SurahScreen {
     bk.addView(Ui.icon(a, bm ? R.drawable.ic_bookmark_on : R.drawable.ic_bookmark, 22, bm ? Ui.GOLD : Ui.sub()), new FrameLayout.LayoutParams(Ui.dp(22), Ui.dp(22), Gravity.CENTER));
     bk.setClickable(true);
     bk.setContentDescription(bm ? "إزالة العلامة" : "حفظ علامة");
-    bk.setOnClickListener(v -> { boolean on = a.store.toggleBookmark(n, kk + 1); Ui.toast(a, on ? "تم حفظ العلامة" : "تمت إزالة العلامة"); adapter.notifyDataSetChanged(); });
+    bk.setOnClickListener(v -> { boolean on = a.store.toggleBookmark(n, kk + 1); Ui.toast(a, on ? "تم حفظ العلامة" : "تمت إزالة العلامة"); rowsChanged(); });
     Ui.press(bk);
     LinearLayout.LayoutParams bkl = new LinearLayout.LayoutParams(Ui.dp(44), Ui.dp(44));
     bkl.setMarginStart(Ui.dp(4));
@@ -798,6 +890,15 @@ final class SurahScreen {
     dl.bottomMargin = Ui.dp(10);
     c.addView(dv, dl);
 
+    // basmala line inside the first page of the surah (surah 1 already has it as ayah 1; surah 9 has none)
+    if (basmala && page == Mushaf.firstPage(n)) {
+      TextView bsm = Ui.tv(a, "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ", 26, PAGE_GOLD, true);
+      bsm.setTypeface(Ui.amiriBold);
+      bsm.setGravity(Gravity.CENTER);
+      bsm.setPadding(0, 0, 0, Ui.dp(8));
+      c.addView(bsm);
+    }
+
     // continuous text with ayah-end markers
     SpannableStringBuilder ssb = new SpannableStringBuilder();
     for (int k = k0; k <= k1; k++) {
@@ -811,7 +912,7 @@ final class SurahScreen {
           cur = kk;
           save();
           updateBar();
-          adapter.notifyDataSetChanged();
+          rowsChanged();
         }
         @Override public void updateDrawState(android.text.TextPaint ds) {
           ds.setUnderlineText(false);
@@ -845,6 +946,10 @@ final class SurahScreen {
     FrameLayout w = new FrameLayout(a);
     w.setPadding(Ui.dp(12), Ui.dp(6), Ui.dp(12), Ui.dp(6));
     w.addView(c);
+    // a tap on the page (outside an ayah, whose span consumes it) toggles immersive full-screen reading
+    View.OnClickListener zenTap = x -> setZen(!zen);
+    w.setOnClickListener(zenTap);
+    v.setOnClickListener(zenTap);
     return w;
   }
 
@@ -866,7 +971,7 @@ final class SurahScreen {
         i.putExtra(android.content.Intent.EXTRA_TEXT, ayahShareText(k));
         try { a.startActivity(android.content.Intent.createChooser(i, "مشاركة الآية")); } catch (Exception ignored) { }
       },
-      () -> { boolean on = a.store.toggleBookmark(n, k + 1); Ui.toast(a, on ? "تم حفظ العلامة" : "تمت إزالة العلامة"); adapter.notifyDataSetChanged(); }
+      () -> { boolean on = a.store.toggleBookmark(n, k + 1); Ui.toast(a, on ? "تم حفظ العلامة" : "تمت إزالة العلامة"); rowsChanged(); }
     });
   }
 
@@ -881,7 +986,7 @@ final class SurahScreen {
       updateBar();
       scrollToCur(false);
       if (was) play();
-      a.ui.postDelayed(() -> { if (highlight == cur) { highlight = -1; if (adapter != null && !destroyed) adapter.notifyDataSetChanged(); } }, 2000);
+      a.ui.postDelayed(() -> { if (highlight == cur) { highlight = -1; if (adapter != null && !destroyed) rowsChanged(); } }, 2000);
     });
   }
 
@@ -906,6 +1011,7 @@ final class SurahScreen {
         a.store.setPageMode(!a.store.pageMode());
         pm.setText(a.store.pageMode() ? "عرض الآيات" : "عرض الصفحة");
         if (adapter != null) adapter.notifyDataSetChanged();
+        applyMode();
         list.post(() -> scrollToCur(false));
       });
       Ui.press(pm);
@@ -931,6 +1037,7 @@ final class SurahScreen {
       }
     };
     list.setAdapter(adapter);
+    applyMode();
     list.post(this::updateListPad);
     final int pos = posOfCur();
     if (cur > 0) {
@@ -980,25 +1087,16 @@ final class SurahScreen {
     if (full) { a.ui.removeCallbacks(pollRun); a.ui.postDelayed(pollRun, 80); }
   }
 
+  /** Player next/previous: move between surahs (wraps around), like the notification's skip buttons. */
   void step(int d) {
     pendingSeek = -1f;
-    if (ayahs == null) return;
     endSingle();
-    if (full && tSt == null && mp != null && mpReady) { // no ayah timing: next/previous = neighbouring surah
-      Reciters.R rc = Reciters.get(a, a.store.reciter());
-      int nx = Reciters.nextAvail(rc, n, d > 0 ? 1 : -1);
-      if (nx > 0) { PlaybackService.keepUntil = System.currentTimeMillis() + 4000; a.openSurah(nx, 1, true); }
-      return;
-    }
-    int k = cur + d;
-    if (k < 0 || k >= ayahs.length) return;
-    if (fullJump(k)) return;
-    boolean was = playing;
-    cur = k;
-    save();
-    adapter.notifyDataSetChanged();
-    scrollToCur(false);
-    if (was) { stop(); play(); } else { stop(); updateBar(); }
+    Reciters.R rc = Reciters.get(a, a.store.reciter());
+    int nx = n;
+    for (int k = 0; k < 114; k++) { nx = d > 0 ? (nx >= 114 ? 1 : nx + 1) : (nx <= 1 ? 114 : nx - 1); if (rc.has[nx]) break; }
+    if (nx == n) return;
+    PlaybackService.keepUntil = System.currentTimeMillis() + 4000;
+    a.openSurah(nx, 1, playing);
   }
 
   /** Page-style mushaf view (continuous text per mushaf page) vs one card per ayah. */
@@ -1017,6 +1115,11 @@ final class SurahScreen {
   /** Smooth scroll (300ms) so the ayah sits in the upper third. While the user scrolls by hand, playback follow pauses 5s. */
   void scrollToCur(boolean auto) {
     if (auto && System.currentTimeMillis() - userScrollAt < 5000) return;
+    if (pageOn() && pager != null && pager.getVisibility() == View.VISIBLE) {
+      pager.setPage(curPageIndex(), true);
+      updateBackFab();
+      return;
+    }
     if (list == null || list.getAdapter() == null) return;
     list.smoothScrollToPositionFromTop(posOfCur(), Math.max(0, body.getHeight() / 10), 300);
   }
@@ -1024,7 +1127,7 @@ final class SurahScreen {
   void play() {
     if (ayahs == null) return;
     save();
-    adapter.notifyDataSetChanged();
+    rowsChanged();
     final Reciters.R rc = Reciters.get(a, a.store.reciter());
     if (!rc.has[n]) {
       Ui.toast(a, "هذه السورة غير متوفرة بصوت هذا القارئ");
@@ -1099,7 +1202,7 @@ final class SurahScreen {
     if (whole && !singleOnly && ayahs != null && cur + 1 < ayahs.length) {
       cur++;
       save();
-      adapter.notifyDataSetChanged();
+      rowsChanged();
       scrollToCur(true);
       playCur();
     } else {
@@ -1144,7 +1247,7 @@ final class SurahScreen {
         if (whole && !singleOnly && cur + 1 < ayahs.length) {
           cur++;
           save();
-          adapter.notifyDataSetChanged();
+          rowsChanged();
           scrollToCur(true);
           playCur();
         } else if (whole && !singleOnly && n < 114) {
@@ -1192,7 +1295,7 @@ final class SurahScreen {
           if (tSt != null && dur > 0 && tEn[tEn.length - 1] > dur + 8000) { // timings do not belong to this file: drop them rather than highlight wrongly
             NLog.add(a, "timing ends at " + tEn[tEn.length - 1] + "ms but file is " + dur + "ms: highlight off");
             tSt = null; tEn = null; noTiming = true; playingIdx = -1; s0 = 0;
-            adapter.notifyDataSetChanged();
+            rowsChanged();
           }
         } catch (Exception ignored) { }
         if (tSt == null && noTiming && refsEst != null) {
@@ -1203,7 +1306,7 @@ final class SurahScreen {
               tSt = e[0]; tEn = e[1]; est = true; playingIdx = cur;
               s0 = (!singleOnly && cur == 0) ? 0 : tSt[cur];
               NLog.add(a, "estimated ayah timing for " + rc.id + " surah " + n + " from " + refsEst.size() + " refs, duration " + dur + "ms");
-              adapter.notifyDataSetChanged();
+              rowsChanged();
             }
           } catch (Exception ex) { NLog.add(a, "estimate failed " + ex); }
         }
@@ -1285,7 +1388,7 @@ final class SurahScreen {
       repeatDone = 0;
       playingIdx = cur;
       save();
-      adapter.notifyDataSetChanged();
+      rowsChanged();
       scrollToCur(true);
       updateBar();
     }
@@ -1299,7 +1402,7 @@ final class SurahScreen {
     repeatDone = 0;
     playingIdx = k;
     save();
-    if (adapter != null) adapter.notifyDataSetChanged();
+    if (adapter != null) rowsChanged();
     scrollToCur(false);
     try { mp.seekTo(tSt[k]); } catch (Exception ignored) { }
     updateBar();
@@ -1357,7 +1460,7 @@ final class SurahScreen {
         tafsirBusy.remove(ed);
         if (destroyed) return;
         if (res != null) tafsirLocal.put(ed, res);
-        if (res != null && adapter != null && a.store.showTafsir() && ed.equals(a.store.tafsirEd())) adapter.notifyDataSetChanged();
+        if (res != null && adapter != null && a.store.showTafsir() && ed.equals(a.store.tafsirEd())) rowsChanged();
         if (sheet != null && sheetKind == 0) renderSheet();
         if (done != null) done.run();
       });
@@ -1811,6 +1914,7 @@ final class SurahScreen {
   }
 
   void destroy() {
+    if (zen) setZen(false);
     destroyed = true;
     a.ui.removeCallbacks(pollRun);
     releasePlayer();

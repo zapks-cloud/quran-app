@@ -33,7 +33,7 @@ public final class KeepService extends Service {
   /** Starts or stops it to match the setting. */
   static void sync(Context c) {
     Store s = new Store(c);
-    if (s.keepSvc() && s.updOn()) { if (!running) start(c); } else stop(c);
+    if (s.keepSvc() && s.updOn() && s.updMin() > 0) { if (!running) start(c); } else stop(c);
   }
 
   @Override public void onCreate() {

@@ -20,6 +20,9 @@ import android.text.style.BackgroundColorSpan;
 import android.text.style.ClickableSpan;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
+import android.text.style.ReplacementSpan;
+import android.graphics.Canvas;
+import android.graphics.Rect;
 import android.graphics.Paint;
 
 final class SurahScreen {
@@ -737,6 +740,34 @@ final class SurahScreen {
     return w;
   }
 
+  /**
+   * End-of-ayah marker drawn by hand: Amiri's ornament with the ayah number centered inside.
+   * Font ligatures (digit+\u06DD) shape differently across devices, so this draws both glyphs directly.
+   */
+  static final class MarkerSpan extends ReplacementSpan {
+    private final String num;
+    private final int color;
+    MarkerSpan(String num, int color) { this.num = num; this.color = color; }
+    @Override public int getSize(Paint paint, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
+      return Math.round(paint.getTextSize() * 1.45f);
+    }
+    @Override public void draw(Canvas canvas, CharSequence text, int start, int end, float x, int top, int y, int bottom, Paint paint) {
+      float base = paint.getTextSize();
+      int oldColor = paint.getColor();
+      float w = base * 1.45f, cx = x + w / 2f;
+      Rect ro = new Rect(), rn = new Rect();
+      paint.setColor(color);
+      paint.setTextSize(base * 1.3f);
+      paint.getTextBounds("\u06DD", 0, 1, ro);
+      canvas.drawText("\u06DD", cx - ro.exactCenterX(), y, paint);
+      paint.setTextSize(base * 0.6f);
+      paint.getTextBounds(num, 0, num.length(), rn);
+      canvas.drawText(num, cx - rn.exactCenterX(), y + ro.exactCenterY() - rn.exactCenterY(), paint);
+      paint.setTextSize(base);
+      paint.setColor(oldColor);
+    }
+  }
+
   /** One mushaf page of this surah: cream block, continuous text, round ayah markers, gold highlight on the current ayah. */
   View pageRow(final int page) {
     final int PAGE_BG = 0xFFF6EDDA, PAGE_TX = 0xFF2B2118, PAGE_GOLD = 0xFF8A6D1F;
@@ -793,11 +824,8 @@ final class SurahScreen {
         ssb.setSpan(new BackgroundColorSpan(np ? 0x73E9C349 : 0x4DE9C349), st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
       }
       int ms = ssb.length();
-      ssb.append(Arabic.toAr(k + 1));
-      ssb.append("\u06DD ");
-      // Amiri ligates digit(s)+\u06DD into the enclosed end-of-ayah ornament
-      ssb.setSpan(new ForegroundColorSpan(PAGE_GOLD), ms, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-      ssb.setSpan(new RelativeSizeSpan(0.9f), ms, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      ssb.append("  ");
+      ssb.setSpan(new MarkerSpan(Arabic.toAr(k + 1), PAGE_GOLD), ms, ms + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
     final float fsp = Ui.FONT_SP[a.store.fontLevel()];
     TextView v = Ui.tv(a, "", fsp, PAGE_TX, false);

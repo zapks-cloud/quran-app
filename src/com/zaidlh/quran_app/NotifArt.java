@@ -19,11 +19,11 @@ final class NotifArt {
     return icon;
   }
   static Bitmap appIcon;
-  /** The app launcher icon at 320px (media-session art). On API 26+ R.mipmap.ic_launcher resolves to an adaptive-icon XML that BitmapFactory cannot decode (returns null), so it is drawn through the Drawable. Never throws: falls back to the notification art. */
+  /** The app launcher icon at 320px (media-session art). On API 26+ R.mipmap.ic_launcher_b resolves to an adaptive-icon XML that BitmapFactory cannot decode (returns null), so it is drawn through the Drawable. Never throws: falls back to the notification art. */
   static Bitmap appIcon(Context c) {
     if (appIcon != null) return appIcon;
     try {
-      android.graphics.drawable.Drawable d = c.getResources().getDrawable(R.mipmap.ic_launcher, c.getTheme());
+      android.graphics.drawable.Drawable d = c.getResources().getDrawable(R.mipmap.ic_launcher_b, c.getTheme());
       Bitmap b = Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888);
       Canvas cv = new Canvas(b);
       d.setBounds(0, 0, 320, 320);

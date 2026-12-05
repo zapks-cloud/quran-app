@@ -19,7 +19,7 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
   <application
       android:label="القرآن الكريم"
-      android:icon="@mipmap/ic_launcher"
+      android:icon="@mipmap/ic_launcher_b"
       android:supportsRtl="true"
       android:theme="@style/AppTheme"
       android:usesCleartextTraffic="false">

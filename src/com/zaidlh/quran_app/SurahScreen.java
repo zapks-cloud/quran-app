@@ -539,14 +539,16 @@ final class SurahScreen {
     if (was) play(); else updateBar();
   }
 
-  /** List bottom padding = height of the fully expanded player, even while it is collapsed. */
+  /** Bottom padding under the content = the height the player actually occupies right now. */
   void updateListPad() {
     if (footer == null || fullBox == null || player == null) return;
     int w = body.getWidth() > 0 ? body.getWidth() : a.getResources().getDisplayMetrics().widthPixels;
     fullBox.measure(View.MeasureSpec.makeMeasureSpec(w - Ui.dp(32), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
     int expanded = fullBox.getMeasuredHeight() + BAR_H + Ui.dp(6) + Ui.dp(12) + safePad();
     if (!collapsed && player.getHeight() > maxExpandedH) maxExpandedH = player.getHeight();
-    int h = Math.max(Math.max(expanded, maxExpandedH), player.getHeight());
+    // reserve only what the player actually occupies: the mini bar when collapsed, the full panel when expanded
+    int h = collapsed ? (player.getHeight() > 0 ? player.getHeight() : BAR_H + Ui.dp(30) + safePad())
+        : Math.max(Math.max(expanded, maxExpandedH), player.getHeight());
     int pad = h + Ui.dp(24);
     ViewGroup.LayoutParams lp = footer.getLayoutParams();
     if (lp.height != pad) { lp.height = pad; footer.setLayoutParams(lp); list.requestLayout(); }
@@ -937,13 +939,31 @@ final class SurahScreen {
     if (android.os.Build.VERSION.SDK_INT >= 26) v.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD);
     c.addView(v);
 
+    // spacer pushes the page number to the bottom when the card is stretched to full height
+    View spacer = new View(a);
+    c.addView(spacer, new LinearLayout.LayoutParams(1, 0, 1f));
+
     // footer: page number
     TextView pg = Ui.tv(a, Arabic.toAr(page), 13, PAGE_GOLD, true);
     pg.setGravity(Gravity.CENTER);
     pg.setPadding(0, Ui.dp(10), 0, 0);
     c.addView(pg);
 
-    FrameLayout w = new FrameLayout(a);
+    // Fills the screen like a real mushaf page: when the text is shorter than the viewport,
+    // the cream card stretches to the full available height (longer pages stay scrollable).
+    FrameLayout w = new FrameLayout(a) {
+      @Override protected void onMeasure(int ws, int hs) {
+        super.onMeasure(ws, hs);
+        View p = getParent() instanceof View ? (View) getParent() : null;
+        int vh = (p != null ? p.getMeasuredHeight() : 0) - getPaddingTop() - getPaddingBottom();
+        View card = getChildAt(0);
+        if (vh > 0 && card != null && card.getMeasuredHeight() < vh) {
+          card.measure(getChildMeasureSpec(ws, getPaddingLeft() + getPaddingRight(), card.getLayoutParams().width),
+              MeasureSpec.makeMeasureSpec(vh, MeasureSpec.EXACTLY));
+          setMeasuredDimension(getMeasuredWidth(), vh + getPaddingTop() + getPaddingBottom());
+        }
+      }
+    };
     w.setPadding(Ui.dp(12), Ui.dp(6), Ui.dp(12), Ui.dp(6));
     w.addView(c);
     // a tap on the page (outside an ayah, whose span consumes it) toggles immersive full-screen reading

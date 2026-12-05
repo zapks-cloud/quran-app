@@ -34,7 +34,8 @@ final class SurahScreen {
   final LinearLayout root;
   ListView list;
   TextView status, reciterTx, errorView, miniStatus;
-  FrameLayout repeatB, speedB, sleepB;
+  FrameLayout repeatB, speedB, sleepB, dlB;
+  TextView dlProg;
   LinearLayout reciterBtn;
   String[] ayahs;
   String[] urls;
@@ -330,6 +331,8 @@ final class SurahScreen {
     repeatB = extraIcon(R.drawable.ic_repeat, "التكرار");
     speedB = extraIcon(R.drawable.ic_speed, "السرعة");
     sleepB = extraIcon(R.drawable.ic_moon, "مؤقت النوم");
+    dlB = extraIcon(R.drawable.ic_download, "تحميل السورة للاستماع بلا إنترنت");
+    dlB.setOnClickListener(v -> toggleDownload());
     repeatB.setOnClickListener(v -> {
       repeatMode = (repeatMode + 1) % 4;
       repeatDone = 0;
@@ -352,6 +355,7 @@ final class SurahScreen {
     rowx.addView(repeatB, xl);
     rowx.addView(speedB, xl);
     rowx.addView(sleepB, xl);
+    rowx.addView(dlB, xl);
     LinearLayout.LayoutParams rxl = new LinearLayout.LayoutParams(-1, Ui.dp(48));
     rxl.topMargin = Ui.dp(12);
     fullBox.addView(rowx, rxl);
@@ -379,6 +383,7 @@ final class SurahScreen {
     fullBox.addView(row, rwl);
 
     player.addView(fullBox);
+    renderDl();
     setCollapsed(a.store.playerCollapsed());
   }
 
@@ -389,6 +394,60 @@ final class SurahScreen {
     f.setClickable(true);
     Ui.press(f);
     return f;
+  }
+
+  /** The download button mirrors the state of this surah's audio for the selected reciter. */
+  void renderDl() {
+    if (dlB == null) return;
+    dlB.removeAllViews();
+    Reciters.R rc = Reciters.get(a, a.store.reciter());
+    if (AudioDl.isActive(rc.id, n)) {
+      dlProg = Ui.tv(a, "…", 11, Ui.ON_PRIMARY, true);
+      dlB.addView(dlProg, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+      dlB.setBackground(Ui.oval(Ui.PRIMARY, 0, 0));
+    } else if (AudioDl.has(a, rc.id, n)) {
+      dlB.addView(Ui.icon(a, R.drawable.ic_download, 24, Ui.GOLD), new FrameLayout.LayoutParams(Ui.dp(24), Ui.dp(24), Gravity.CENTER));
+      dlB.setBackground(Ui.oval(Ui.withAlpha(Ui.GOLD, 0.18f), 0, 0));
+    } else {
+      dlB.addView(Ui.icon(a, R.drawable.ic_download, 24, Ui.onBar()), new FrameLayout.LayoutParams(Ui.dp(24), Ui.dp(24), Gravity.CENTER));
+      dlB.setBackground(Ui.oval(Ui.withAlpha(Ui.PRIMARY, 0.18f), 0, 0));
+    }
+  }
+
+  void toggleDownload() {
+    final Reciters.R rc = Reciters.get(a, a.store.reciter());
+    if (AudioDl.isActive(rc.id, n)) {
+      AudioDl.cancel(rc.id, n);
+      Ui.toast(a, "أُلغي التحميل");
+      renderDl();
+      return;
+    }
+    if (AudioDl.has(a, rc.id, n)) {
+      String sz = AudioDl.fmt(AudioDl.file(a, rc.id, n).length());
+      Ui.confirm(a, "حذف التحميل", "يُحذف صوت سورة " + Surahs.NAMES[n - 1] + " (" + sz + ") من الجهاز. يبقى الاستماع عبر الإنترنت متاحاً.", "حذف", () -> {
+        AudioDl.delete(a, rc.id, n);
+        renderDl();
+        Ui.toast(a, "حُذف التحميل");
+      });
+      return;
+    }
+    Ui.toast(a, "بدأ تحميل السورة للاستماع بلا إنترنت");
+    renderDl();
+    AudioDl.download(a, rc.id, n, Reciters.fileUrl(rc, n), new AudioDl.Cb() {
+      public void progress(final long got, final long total) {
+        a.ui.post(() -> {
+          if (destroyed || dlProg == null || !AudioDl.isActive(rc.id, n)) return;
+          dlProg.setText(total > 0 ? Arabic.toAr((int) (got * 100 / total)) + "٪" : AudioDl.fmt(got));
+        });
+      }
+      public void done(final boolean ok) {
+        a.ui.post(() -> {
+          if (destroyed) return;
+          renderDl();
+          Ui.toast(a, ok ? "اكتمل التحميل، تعمل السورة الآن بلا إنترنت" : "تعذّر التحميل، تحقق من الاتصال");
+        });
+      }
+    });
   }
 
   void paintExtra(FrameLayout f, boolean on) {
@@ -1335,7 +1394,9 @@ final class SurahScreen {
     try {
       mp.setAudioAttributes(new AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).setUsage(AudioAttributes.USAGE_MEDIA).build());
       try { mp.setWakeMode(a, android.os.PowerManager.PARTIAL_WAKE_LOCK); } catch (Throwable ignored) { }
-      mp.setDataSource(Reciters.fileUrl(rc, n));
+      java.io.File dlf = AudioDl.file(a, rc.id, n);
+      if (dlf.isFile() && dlf.length() > 0) mp.setDataSource(dlf.getAbsolutePath());
+      else mp.setDataSource(Reciters.fileUrl(rc, n));
       mp.setOnPreparedListener(m -> {
         mpReady = true;
         int s0 = start0;
@@ -1944,6 +2005,7 @@ final class SurahScreen {
 
   void pickRec(Reciters.R rc, View et) {
     a.store.setReciter(rc.id);
+    renderDl();
     urls = null;
     tSt = null;
     tEn = null;

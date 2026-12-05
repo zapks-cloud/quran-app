@@ -521,6 +521,75 @@ final class Screens {
     Ui.press(clr);
     g3.addView(sRow(a, R.drawable.ic_download, "بيانات التفسير المحفوظة", size, clr, null));
 
+    // 3b. offline audio
+    LinearLayout gA = sGroup(a, col, "التلاوات بلا إنترنت");
+    final String ridA = a.store.reciter();
+    final String rnameA = Reciters.name(a, ridA);
+    long[] szA = new long[1];
+    int dcnt = AudioDl.count(a, ridA, szA);
+    String cntS = dcnt == 1 ? "سورة واحدة" : dcnt == 2 ? "سورتان" : dcnt <= 10 ? arDigits(dcnt + "") + " سور" : arDigits(dcnt + "") + " سورة";
+    final TextView allB = Ui.tv(a, AudioDl.allRunning() ? "إيقاف" : "تحميل الكل", 13, Ui.goldText(), true);
+    allB.setBackground(Ui.rect(Color.TRANSPARENT, 14, Ui.withAlpha(Ui.GOLD_LINE, 0.55f), 1f));
+    allB.setPadding(Ui.dp(14), Ui.dp(6), Ui.dp(14), Ui.dp(6));
+    allB.setClickable(true);
+    allB.setOnClickListener(v -> {
+      if (AudioDl.allRunning()) {
+        AudioDl.cancelAll();
+        Ui.toast(a, "يُلغى التحميل بعد السورة الحالية");
+        a.showShell(false);
+        return;
+      }
+      Ui.confirm(a, "تحميل كل السور", "يُحمَّل صوت القرآن كاملاً بصوت " + rnameA + " للاستماع بلا إنترنت. قد يتجاوز الحجم ٥٠٠ م.ب حسب القارئ، فالأفضل شبكة واي فاي.", "تحميل", () -> {
+        Reciters.R rcA = Reciters.get(a, ridA);
+        AudioDl.downloadAll(a, rcA, new AudioDl.AllCb() {
+          public void one(int n, boolean ok, int done, int total) { a.ui.post(() -> a.showShell(false)); }
+          public void finished(boolean cancelled) {
+            a.ui.post(() -> {
+              Ui.toast(a, cancelled ? "توقّف التحميل" : "اكتمل تحميل كل السور، تعمل كلها الآن بلا إنترنت");
+              a.showShell(false);
+            });
+          }
+        });
+        Ui.toast(a, "بدأ تحميل كل السور في الخلفية");
+        a.showShell(false);
+      });
+    });
+    Ui.press(allB);
+    String sumAll = AudioDl.allRunning() ? "جارٍ التحميل في الخلفية… المحمّل حتى الآن: " + cntS : "بصوت " + rnameA;
+    gA.addView(sRow(a, R.drawable.ic_download, "تحميل كل السور", sumAll, allB, null));
+    if (dcnt == 0) {
+      sDiv(a, gA);
+      gA.addView(sRow(a, R.drawable.ic_info, "لا توجد سور محمّلة بعد", "حمّل السورة من زرّ التحميل داخل شاشة السورة، أو حمّل الكل دفعة واحدة", null, null));
+    } else {
+      sDiv(a, gA);
+      TextView clrA = Ui.tv(a, "مسح", 13, Ui.goldText(), true);
+      clrA.setBackground(Ui.rect(Color.TRANSPARENT, 14, Ui.withAlpha(Ui.GOLD_LINE, 0.55f), 1f));
+      clrA.setPadding(Ui.dp(14), Ui.dp(6), Ui.dp(14), Ui.dp(6));
+      clrA.setClickable(true);
+      final String allSz = AudioDl.fmt(szA[0]);
+      clrA.setOnClickListener(v -> Ui.confirm(a, "مسح كل التحميلات", "تُحذف كل السور المحمّلة لهذا القارئ (" + allSz + ") من الجهاز.", "مسح", () -> {
+        AudioDl.deleteAll(a, ridA);
+        Ui.toast(a, "مُسحت كل التحميلات");
+        a.showShell(false);
+      }));
+      Ui.press(clrA);
+      gA.addView(sRow(a, R.drawable.ic_bookmark_on, "السور المحمّلة", cntS + " · " + allSz, clrA, null));
+      for (int i = 1; i <= 114; i++) if (AudioDl.has(a, ridA, i)) {
+        sDiv(a, gA);
+        TextView del = Ui.tv(a, "مسح", 13, Ui.goldText(), true);
+        del.setPadding(Ui.dp(10), Ui.dp(4), Ui.dp(10), Ui.dp(4));
+        del.setClickable(true);
+        final int sn = i;
+        del.setOnClickListener(v -> Ui.confirm(a, "حذف التحميل", "يُحذف صوت سورة " + Surahs.NAMES[sn - 1] + " (" + AudioDl.fmt(AudioDl.file(a, ridA, sn).length()) + ") من الجهاز.", "حذف", () -> {
+          AudioDl.delete(a, ridA, sn);
+          Ui.toast(a, "حُذف التحميل");
+          a.showShell(false);
+        }));
+        Ui.press(del);
+        gA.addView(sRow(a, R.drawable.ic_download, "سورة " + Surahs.NAMES[i - 1], AudioDl.fmt(AudioDl.file(a, ridA, i).length()), del, null));
+      }
+    }
+
     // 4. adhkar and tasbih
     LinearLayout g4 = sGroup(a, col, "الأذكار والمسبحة");
     g4.addView(sRow(a, R.drawable.ic_sparkle, "اهتزاز عند كل تسبيحة", "اهتزاز خفيف عند الضغط",
@@ -829,7 +898,7 @@ final class Screens {
     col.addView(dev);
 
     LinearLayout g1 = sGroup(a, col, "المصادر");
-    TextView src = Ui.ui(a, "نص القرآن وبيانات الآيات والتفسير من Al Quran Cloud (alquran.cloud)، والتلاوات الكاملة وقائمة القرّاء من mp3quran.net، وتلاوات الآية بآية من cdn.islamic.network. حقوق التلاوات لأصحابها، وتُبثّ ولا تُحفظ في التطبيق.", 13, Ui.sub(), false);
+    TextView src = Ui.ui(a, "نص القرآن وبيانات الآيات والتفسير من Al Quran Cloud (alquran.cloud)، والتلاوات الكاملة وقائمة القرّاء من mp3quran.net، وتلاوات الآية بآية من cdn.islamic.network. حقوق التلاوات لأصحابها، وتُبثّ عبر الإنترنت، ولا تُحفظ في التطبيق إلا السور التي تحمّلها بنفسك.", 13, Ui.sub(), false);
     src.setLineSpacing(0f, 1.35f);
     src.setPadding(Ui.dp(10), Ui.dp(8), Ui.dp(10), Ui.dp(10));
     g1.addView(src);

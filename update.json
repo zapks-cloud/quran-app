@@ -1,8 +1,8 @@
 {
-  "versionCode": 30,
-  "versionName": "2.7.0",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.7.0/quran-app-2.7.0.apk",
-  "sha256": "45e8a2f1543bff83ac24c02e00a27279af972f5dbd4a33656639907bd1d799dc",
-  "notes": "تصميم جديد مستوحى من تطبيق Hafiz: شريط علوي أخضر بحواف مدورة، بطاقة متابعة القراءة برسم المصحف، وأقسام ملونة سريعة (السور، الأجزاء، العلامات، الأذكار).",
+  "versionCode": 31,
+  "versionName": "2.7.1",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.7.1/quran-app-2.7.1.apk",
+  "sha256": "7c1affa89664d3ac6ee2b2f04772e2dea96be9a97155968af587efeceea487bd",
+  "notes": "وضع صفحة المصحف: نص متصل بعلامات خواتم الآيات مع تظليل الآية الحالية أثناء التلاوة، وعرض القرّاء أصحاب التوقيت الدقيق فقط، وأيقونة تطبيق جديدة.",
   "force": false
 }

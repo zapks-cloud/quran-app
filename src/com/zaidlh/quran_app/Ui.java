@@ -121,14 +121,6 @@ final class Ui {
     return g;
   }
 
-  /** Emerald top-bar background with rounded bottom corners (reference design). */
-  static GradientDrawable topBarBg() {
-    GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {EMERALD, dark ? 0xFF0A2A20 : 0xFF1B5A44});
-    float r = dp(24);
-    g.setCornerRadii(new float[] {0, 0, 0, 0, r, r, r, r});
-    return g;
-  }
-
   /** Primary button: mint-green fill, dark green text. */
   static TextView button(Context c, String s, int fill, int fg) {
     TextView t = ui(c, s, 16, fg, true);

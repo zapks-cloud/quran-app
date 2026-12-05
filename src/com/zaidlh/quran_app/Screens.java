@@ -257,7 +257,6 @@ final class Screens {
     at.addView(Ui.tv(a, "تطبيق القرآن الكريم", 22, Ui.text(), true));
     at.addView(Ui.ui(a, "الإصدار " + a.versionName, 14, Ui.text(), true));
     at.addView(Ui.ui(a, "تطوير: ZA ID LH", 14, Ui.sub(), false));
-    at.addView(Ui.ui(a, "التصميم مستوحى من «Quran Mobile App» لـ Syeda Urooj Sohail (Figma Community) - CC BY 4.0", 12, Ui.sub(), false));
     LinearLayout.LayoutParams atl = new LinearLayout.LayoutParams(0, -2, 1f);
     atl.setMarginStart(Ui.dp(14));
     ar.addView(at, atl);
@@ -724,12 +723,9 @@ final class Screens {
 
   static View iconSquare(MainActivity a, int res) {
     FrameLayout f = new FrameLayout(a);
-    int k = (res & 0xff) % 4;
-    int[] tl = {0xFFD8EFE2, 0xFFFBE7DC, 0xFFFFF1C9, 0xFFE3E0F7}, td = {0xFF123A2D, 0xFF3A2A22, 0xFF3A3318, 0xFF26233F};
-    int[] il = {0xFF1F6B52, 0xFFB5562B, 0xFF8A6A00, 0xFF5A4FB0}, id = {0xFF74DB9D, 0xFFF0A27A, 0xFFE9C349, 0xFFB7AEF5};
-    f.setBackground(Ui.rect(Ui.dark ? td[k] : tl[k], 16, 0, 0));
+    f.setBackground(Ui.rect(Ui.medallion(), 14, Ui.GOLD_LINE, 1));
     FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.dp(26), Ui.dp(26), Gravity.CENTER);
-    f.addView(Ui.icon(a, res, 26, Ui.dark ? id[k] : il[k]), lp);
+    f.addView(Ui.icon(a, res, 26, Ui.goldText()), lp);
     f.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(52), Ui.dp(52)));
     return f;
   }

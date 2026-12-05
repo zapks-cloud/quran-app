@@ -72,6 +72,7 @@ final class Reciters {
       r.mname = o.optString("m", "");
       r.server = o.getString("s");
       r.read = o.optInt("r", -1);
+      if (r.read < 0) continue; // only reciters with accurate per-ayah timing
       for (String p : o.getString("l").split(",")) {
         try { int k = Integer.parseInt(p.trim()); if (k >= 1 && k <= 114) r.has[k] = true; } catch (Exception ignored) { }
       }

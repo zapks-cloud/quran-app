@@ -46,6 +46,8 @@ final class Store {
   boolean autoAdvance() { return p.getBoolean("auto_adv", false); }
   void setAutoAdvance(boolean v) { p.edit().putBoolean("auto_adv", v).apply(); }
   boolean keepScreen() { return p.getBoolean("keep_screen", false); }
+  boolean pageMode() { return p.getBoolean("page_mode", false); }
+  void setPageMode(boolean v) { p.edit().putBoolean("page_mode", v).apply(); }
   void setKeepScreen(boolean v) { p.edit().putBoolean("keep_screen", v).apply(); }
   boolean playerCollapsed() { return p.getBoolean("player_collapsed", false); }
   void setPlayerCollapsed(boolean v) { p.edit().putBoolean("player_collapsed", v).apply(); }

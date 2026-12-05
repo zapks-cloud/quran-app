@@ -12,6 +12,15 @@ import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.text.Layout;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.method.LinkMovementMethod;
+import android.text.style.BackgroundColorSpan;
+import android.text.style.ClickableSpan;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
+import android.graphics.Paint;
 
 final class SurahScreen {
   final MainActivity a;
@@ -121,9 +130,9 @@ final class SurahScreen {
   void build() {
     LinearLayout head = new LinearLayout(a);
     head.setOrientation(LinearLayout.VERTICAL);
-    head.setBackground(Ui.topBarBg());
+    head.setBackgroundColor(Ui.barSolid());
     head.setElevation(Ui.dp(4));
-    head.setPadding(Ui.dp(16), Ui.dp(8), Ui.dp(16), Ui.dp(14));
+    head.setPadding(Ui.dp(16), Ui.dp(8), Ui.dp(16), Ui.dp(10));
     LinearLayout hr = new LinearLayout(a);
     hr.setGravity(Gravity.CENTER_VERTICAL);
     FrameLayout back = Ui.barButton(a, R.drawable.ic_back, 48);
@@ -728,6 +737,89 @@ final class SurahScreen {
     return w;
   }
 
+  /** One mushaf page of this surah: cream block, continuous text, round ayah markers, gold highlight on the current ayah. */
+  View pageRow(final int page) {
+    final int PAGE_BG = 0xFFF6EDDA, PAGE_TX = 0xFF2B2118, PAGE_GOLD = 0xFF8A6D1F;
+    final int g0 = Mushaf.globalAyah(n, 1);
+    final int g1 = Mushaf.globalAyah(n, Surahs.AYAHS[n - 1]);
+    final int next = page < 604 ? Mushaf.starts[page] : 6237;
+    final int k0 = Math.max(g0, Mushaf.starts[page - 1]) - g0; // 0-based first ayah of this surah on this page
+    final int k1 = Math.min(g1, next - 1) - g0;
+
+    LinearLayout c = new LinearLayout(a);
+    c.setOrientation(LinearLayout.VERTICAL);
+    c.setBackground(Ui.rect(PAGE_BG, 14, Ui.withAlpha(Ui.GOLD_LINE, 0.55f), 1f));
+    c.setPadding(Ui.dp(18), Ui.dp(14), Ui.dp(18), Ui.dp(14));
+
+    // header: surah name right, juz left, gold divider
+    LinearLayout hdr = new LinearLayout(a);
+    hdr.setGravity(Gravity.CENTER_VERTICAL);
+    TextView name = Ui.tv(a, "سورة " + Surahs.NAMES[n - 1], 17, PAGE_GOLD, true);
+    hdr.addView(name, new LinearLayout.LayoutParams(-2, -2));
+    hdr.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
+    TextView juz = Ui.ui(a, "الجزء " + Arabic.toAr(Mushaf.juzOf(n, k0 + 1)), 13, PAGE_GOLD, true);
+    hdr.addView(juz, new LinearLayout.LayoutParams(-2, -2));
+    c.addView(hdr);
+    View dv = new View(a);
+    dv.setBackgroundColor(Ui.withAlpha(Ui.GOLD_LINE, 0.7f));
+    LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, Ui.dp(1));
+    dl.topMargin = Ui.dp(6);
+    dl.bottomMargin = Ui.dp(10);
+    c.addView(dv, dl);
+
+    // continuous text with ayah-end markers
+    SpannableStringBuilder ssb = new SpannableStringBuilder();
+    for (int k = k0; k <= k1; k++) {
+      final int kk = k;
+      int st = ssb.length();
+      ssb.append(ayahs[k]);
+      int en = ssb.length();
+      ssb.setSpan(new ClickableSpan() {
+        @Override public void onClick(View v) {
+          if (cur == kk) { ayahMenu(kk); return; }
+          cur = kk;
+          save();
+          updateBar();
+          adapter.notifyDataSetChanged();
+        }
+        @Override public void updateDrawState(android.text.TextPaint ds) {
+          ds.setUnderlineText(false);
+          ds.setColor(PAGE_TX);
+          ds.setTypeface(Ui.amiri);
+        }
+      }, st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      if (k == cur) {
+        boolean np = playing && playingIdx == k;
+        ssb.setSpan(new BackgroundColorSpan(np ? 0x73E9C349 : 0x4DE9C349), st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      }
+      int ms = ssb.length();
+      ssb.append(Arabic.toAr(k + 1));
+      ssb.append("\u06DD ");
+      // Amiri ligates digit(s)+\u06DD into the enclosed end-of-ayah ornament
+      ssb.setSpan(new ForegroundColorSpan(PAGE_GOLD), ms, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      ssb.setSpan(new RelativeSizeSpan(0.9f), ms, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+    final float fsp = Ui.FONT_SP[a.store.fontLevel()];
+    TextView v = Ui.tv(a, "", fsp, PAGE_TX, false);
+    v.setText(ssb);
+    v.setMovementMethod(LinkMovementMethod.getInstance());
+    v.setHighlightColor(Color.TRANSPARENT);
+    v.setLineSpacing(0f, 1.15f);
+    if (android.os.Build.VERSION.SDK_INT >= 26) v.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD);
+    c.addView(v);
+
+    // footer: page number
+    TextView pg = Ui.tv(a, Arabic.toAr(page), 13, PAGE_GOLD, true);
+    pg.setGravity(Gravity.CENTER);
+    pg.setPadding(0, Ui.dp(10), 0, 0);
+    c.addView(pg);
+
+    FrameLayout w = new FrameLayout(a);
+    w.setPadding(Ui.dp(12), Ui.dp(6), Ui.dp(12), Ui.dp(6));
+    w.addView(c);
+    return w;
+  }
+
   String ayahShareText(int k) {
     return ayahs[k] + "\n[سورة " + Surahs.NAMES[n - 1] + " : " + Arabic.toAr(k + 1) + "]";
   }
@@ -767,6 +859,7 @@ final class SurahScreen {
 
   void showAyahs(String[] t) {
     if (destroyed) return;
+    Mushaf.load(a);
     ayahs = t;
     if (cur >= t.length) cur = 0;
     loader.setVisibility(View.GONE);
@@ -777,8 +870,23 @@ final class SurahScreen {
       pl.setMargins(Ui.dp(4), 0, Ui.dp(4), 0);
       info.addView(p4, pl);
     }
+    if (Mushaf.starts != null) {
+      final TextView pm = Ui.pill(a, a.store.pageMode() ? "عرض الآيات" : "عرض الصفحة", Ui.ON_GOLD, Ui.GOLD);
+      pm.setClickable(true);
+      pm.setContentDescription("تبديل طريقة العرض");
+      pm.setOnClickListener(v -> {
+        a.store.setPageMode(!a.store.pageMode());
+        pm.setText(a.store.pageMode() ? "عرض الآيات" : "عرض الصفحة");
+        if (adapter != null) adapter.notifyDataSetChanged();
+        list.post(() -> scrollToCur(false));
+      });
+      Ui.press(pm);
+      LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-2, -2);
+      pl.setMargins(Ui.dp(4), 0, Ui.dp(4), 0);
+      info.addView(pm, pl);
+    }
     adapter = new BaseAdapter() {
-      public int getCount() { return ayahs.length + (basmala ? 1 : 0); }
+      public int getCount() { return (pageOn() ? Mushaf.pageCount(n) : ayahs.length) + (basmala ? 1 : 0); }
       public Object getItem(int i) { return null; }
       public long getItemId(int i) { return i; }
       public View getView(int i, View c, ViewGroup p) {
@@ -789,12 +897,14 @@ final class SurahScreen {
           b.setPadding(Ui.dp(16), Ui.dp(20), Ui.dp(16), Ui.dp(10));
           return b;
         }
-        return card(i - (basmala ? 1 : 0));
+        int k = i - (basmala ? 1 : 0);
+        if (pageOn()) return pageRow(Mushaf.firstPage(n) + k);
+        return card(k);
       }
     };
     list.setAdapter(adapter);
     list.post(this::updateListPad);
-    final int pos = cur + (basmala ? 1 : 0);
+    final int pos = posOfCur();
     if (cur > 0) {
       // jump close to the saved ayah, then glide to it
       list.setSelection(Math.max(0, pos - 3));
@@ -863,11 +973,24 @@ final class SurahScreen {
     if (was) { stop(); play(); } else { stop(); updateBar(); }
   }
 
+  /** Page-style mushaf view (continuous text per mushaf page) vs one card per ayah. */
+  boolean pageOn() { return a.store.pageMode() && Mushaf.starts != null && ayahs != null; }
+
+  /** Adapter position of the row holding cur, in whichever view mode is active. */
+  int posOfCur() {
+    if (pageOn()) {
+      int fp = Mushaf.firstPage(n);
+      int pg = Mushaf.pageOf(n, cur + 1);
+      return Math.max(0, pg - fp) + (basmala ? 1 : 0);
+    }
+    return cur + (basmala ? 1 : 0);
+  }
+
   /** Smooth scroll (300ms) so the ayah sits in the upper third. While the user scrolls by hand, playback follow pauses 5s. */
   void scrollToCur(boolean auto) {
     if (auto && System.currentTimeMillis() - userScrollAt < 5000) return;
     if (list == null || list.getAdapter() == null) return;
-    list.smoothScrollToPositionFromTop(cur + (basmala ? 1 : 0), Math.max(0, body.getHeight() / 10), 300);
+    list.smoothScrollToPositionFromTop(posOfCur(), Math.max(0, body.getHeight() / 10), 300);
   }
 
   void play() {

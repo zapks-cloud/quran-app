@@ -49,7 +49,7 @@ final class SurahScreen {
   PagePager pager;
   FrameLayout backFab;
   boolean zen;
-  int oldSysUi = -1, lastPad;
+  int oldSysUi = -1, lastPad, oldStatusBar = -1, oldNavBar = -1;
   ProgressBar statusSpin;
   View loader, footer, errorBox;
   boolean collapsed, singleOnly, destroyed, tickerOn, mpReady;
@@ -85,6 +85,12 @@ final class SurahScreen {
     this.root = new LinearLayout(a);
     root.setOrientation(LinearLayout.VERTICAL);
     root.setBackgroundColor(Ui.bg());
+    // one solid app color across the whole top (incl. the status-bar zone) and the bottom
+    android.view.Window win = a.getWindow();
+    oldStatusBar = win.getStatusBarColor();
+    oldNavBar = win.getNavigationBarColor();
+    win.setStatusBarColor(Ui.barSolid());
+    win.setNavigationBarColor(Ui.barSolid());
     root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
     build();
     root.setOnApplyWindowInsetsListener((v, ins) -> {
@@ -641,7 +647,7 @@ final class SurahScreen {
       if (headBar != null && headBar.getParent() == root) {
         root.removeView(headBar);
         body.addView(headBar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
-        headBar.setBackgroundColor(Ui.bar());
+        headBar.setBackgroundColor(Ui.barSolid());
       }
       pager.setPadding(0, 0, 0, 0);
       list.setVisibility(View.GONE);
@@ -1019,7 +1025,7 @@ final class SurahScreen {
 
     LinearLayout c = new LinearLayout(a);
     c.setOrientation(LinearLayout.VERTICAL);
-    c.setBackground(Ui.rect(PAGE_BG, 14, Ui.withAlpha(Ui.GOLD_LINE, 0.55f), 1f));
+    c.setBackground(Ui.rect(PAGE_BG, 0, Ui.withAlpha(Ui.GOLD_LINE, 0.55f), 1f));
     c.setPadding(Ui.dp(18), Ui.dp(14), Ui.dp(18), Ui.dp(14));
 
     // header: surah name right, juz left, gold divider
@@ -1101,7 +1107,7 @@ final class SurahScreen {
     // markers scale with it) so a whole page shows without scrolling, and short pages stretch
     // to the full available height with the text vertically centered.
     final FrameLayout w = new FrameLayout(a);
-    w.setPadding(Ui.dp(12), Ui.dp(6), Ui.dp(12), Ui.dp(6));
+    w.setPadding(0, 0, 0, 0);
     w.addView(c);
     PageScroll sv = new PageScroll(a);
     sv.addView(w);
@@ -2198,6 +2204,8 @@ final class SurahScreen {
   }
 
   void destroy() {
+    if (oldStatusBar != -1) a.getWindow().setStatusBarColor(oldStatusBar);
+    if (oldNavBar != -1) a.getWindow().setNavigationBarColor(oldNavBar);
     if (zen) setZen(false);
     destroyed = true;
     a.ui.removeCallbacks(pollRun);

@@ -1,8 +1,8 @@
 {
-  "versionCode": 32,
-  "versionName": "2.7.2",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.7.2/quran-app-2.7.2.apk",
-  "sha256": "5004ceace4cbb38e6ff76ddf7627bb857e970b1d4822e2ce4b8621e28cdec71f",
-  "notes": "إصلاح: رقم الآية أصبح داخل إطاره الذهبي في وضع صفحة المصحف على جميع الأجهزة.",
+  "versionCode": 33,
+  "versionName": "2.7.3",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.7.3/quran-app-2.7.3.apk",
+  "sha256": "3c8328833cbbfa6ad59bf286285ce0326b1c1c5a66769673663ace50ce4a1993",
+  "notes": "وضع صفحة المصحف: تقليب الصفحات كالكتاب بالسحب، وضع قراءة غامر بملء الشاشة، وزر للعودة إلى الآية الحالية. أزرار التالي والسابق في المشغّل تنتقل بين السور. تصميم جديد للإعدادات مع شاشات فرعية وزر للتحقق من التحديثات يدوياً. أيقونة إشعارات جديدة في شريط الحالة.",
   "force": false
 }

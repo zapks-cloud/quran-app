@@ -144,6 +144,7 @@ final class Notifs {
     }
     Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, channelOf(id)) : new Notification.Builder(c);
     b.setSmallIcon(R.drawable.ic_notif)
+        .setLargeIcon(NotifArt.appIconSmall(c))
         .setContentTitle(title)
         .setContentText(text)
         .setStyle(new Notification.BigTextStyle().bigText(text))
@@ -181,7 +182,7 @@ final class Notifs {
       else if (step == 1) { b.setStyle(null); n = b.build(); }
       else {
         Notification.Builder f = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, channel) : new Notification.Builder(c);
-        f.setSmallIcon(R.drawable.ic_notif).setContentTitle(title).setContentText(text)
+        f.setSmallIcon(R.drawable.ic_notif).setLargeIcon(NotifArt.appIconSmall(c)).setContentTitle(title).setContentText(text)
             .setStyle(new Notification.BigTextStyle().bigText(text)).setColor(0xFF114232).setAutoCancel(true).setContentIntent(tap);
         n = f.build();
       }
@@ -206,7 +207,7 @@ final class Notifs {
     channels(c);
     String title = "اختبار: إشعار عادي", text = "إذا ظهر هذا الإشعار فالإشعارات تعمل في الجهاز";
     Notification.Builder f = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, "adhkar") : new Notification.Builder(c);
-    f.setSmallIcon(R.drawable.ic_notif).setContentTitle(title).setContentText(text).setColor(0xFF114232).setAutoCancel(true);
+    f.setSmallIcon(R.drawable.ic_notif).setLargeIcon(NotifArt.appIconSmall(c)).setContentTitle(title).setContentText(text).setColor(0xFF114232).setAutoCancel(true);
     try {
       nm.notify(3999, f.build());
       NLog.add(c, "test plain [standard] notify returned ok");
@@ -228,7 +229,7 @@ final class Notifs {
     Intent li = new Intent(A_LATER).setComponent(new ComponentName(c, NotifReceiver.class)).putExtra("id", "update");
     PendingIntent later = PendingIntent.getBroadcast(c, 78, li, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, "updates") : new Notification.Builder(c);
-    b.setSmallIcon(R.drawable.ic_notif).setContentTitle(title).setContentText(text)
+    b.setSmallIcon(R.drawable.ic_notif).setLargeIcon(NotifArt.appIconSmall(c)).setContentTitle(title).setContentText(text)
         .setStyle(new Notification.BigTextStyle().bigText(text)).setColor(0xFF114232)
         .setCategory(Notification.CATEGORY_RECOMMENDATION)
         .setAutoCancel(true).setContentIntent(open)

@@ -216,7 +216,7 @@ public final class PlaybackService extends Service {
 
   Notification plain(String title, String text, PendingIntent open) {
     Notification.Builder f = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
-    f.setSmallIcon(R.drawable.ic_notif).setContentTitle(title).setContentText(text).setColor(0xFF114232)
+    f.setSmallIcon(R.drawable.ic_notif).setLargeIcon(NotifArt.appIconSmall(this)).setContentTitle(title).setContentText(text).setColor(0xFF114232)
         .setOnlyAlertOnce(true).setShowWhen(false).setContentIntent(open).setOngoing(curPlaying)
         .setVisibility(Notification.VISIBILITY_PUBLIC).setCategory(Notification.CATEGORY_SERVICE)
         .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_n_prev), "السورة السابقة", act("PREV", 1)).build())

@@ -1,6 +1,7 @@
 package com.zaidlh.quran_app;
 
 import android.app.Activity;
+import android.graphics.drawable.GradientDrawable;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -535,7 +536,7 @@ public class MainActivity extends Activity {
   LinearLayout header(String title, boolean home) {
     LinearLayout h = new LinearLayout(this);
     h.setGravity(Gravity.CENTER_VERTICAL);
-    h.setBackgroundColor(Ui.barSolid());
+    h.setBackground(Ui.topBarBg());
     h.setElevation(Ui.dp(4));
     h.setPadding(Ui.dp(16), Ui.dp(10), Ui.dp(16), Ui.dp(10));
     h.setMinimumHeight(Ui.dp(64));
@@ -596,7 +597,7 @@ public class MainActivity extends Activity {
   LinearLayout backHeader(String title, Runnable back) {
     LinearLayout h = new LinearLayout(this);
     h.setGravity(Gravity.CENTER_VERTICAL);
-    h.setBackgroundColor(Ui.barSolid());
+    h.setBackground(Ui.topBarBg());
     h.setElevation(Ui.dp(4));
     h.setPadding(Ui.dp(16), Ui.dp(10), Ui.dp(16), Ui.dp(10));
     h.setMinimumHeight(Ui.dp(64));
@@ -625,12 +626,16 @@ public class MainActivity extends Activity {
 
   void buildHome() {
     if (juzOpen > 0) { buildJuzDetail(); return; }
-    shellContent.addView(header("القرآن الكريم", true));
     LinearLayout body = new LinearLayout(this);
     body.setOrientation(LinearLayout.VERTICAL);
     body.setBackgroundColor(Ui.bg());
-    if (!searching) body.addView(continueCard());
-    if (searching) body.addView(searchOptions());
+    if (searching) {
+      shellContent.addView(header("القرآن الكريم", true));
+      body.addView(searchOptions());
+    } else {
+      shellContent.addView(homeTop());
+      body.addView(sectionTiles());
+    }
     body.addView(chipsRow());
     listView = newList();
     listView.setAdapter(new BaseAdapter() {
@@ -831,7 +836,8 @@ public class MainActivity extends Activity {
     TextView b = Ui.tv(this, lr == null ? "ابدأ قراءتك من سورة الفاتحة" : "سورة " + Surahs.NAMES[lr[0] - 1], lr == null ? 20 : 28, Ui.onBar(), true);
     col.addView(b);
     if (lr != null) col.addView(Ui.ui(this, "الآية " + Arabic.toAr(lr[1]) + " من " + Arabic.toAr(Surahs.AYAHS[lr[0] - 1]), 14, Ui.onBarSub(), false));
-    top.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
+    LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, -2, 1f);
+    top.addView(col, colLp);
     LinearLayout go = new LinearLayout(this);
     go.setGravity(Gravity.CENTER);
     go.setBackground(Ui.rect(Ui.PRIMARY, 24, 0, 0));
@@ -844,7 +850,12 @@ public class MainActivity extends Activity {
     go.setClickable(true);
     go.setOnClickListener(v -> { if (lr == null) openSurah(1, 1); else openSurah(lr[0], lr[1]); });
     Ui.press(go);
-    top.addView(go, new LinearLayout.LayoutParams(-2, Ui.dp(48)));
+    LinearLayout.LayoutParams gol = new LinearLayout.LayoutParams(-2, Ui.dp(44));
+    gol.topMargin = Ui.dp(12);
+    col.addView(go, gol);
+    android.widget.ImageView art = new android.widget.ImageView(this);
+    art.setImageResource(R.drawable.art_quran_hero);
+    top.addView(art, new LinearLayout.LayoutParams(Ui.dp(112), Ui.dp(97)));
     c.addView(top);
     if (lr != null) {
       final float[] fr = {lr[1] / (float) Surahs.AYAHS[lr[0] - 1]};
@@ -862,6 +873,82 @@ public class MainActivity extends Activity {
     FrameLayout w = new FrameLayout(this);
     w.setPadding(Ui.dp(16), Ui.dp(12), Ui.dp(16), Ui.dp(4));
     w.addView(c);
+    return w;
+  }
+
+  /** Rounded emerald top area: greeting, theme/search buttons and the last-read card. */
+  View homeTop() {
+    LinearLayout t = new LinearLayout(this);
+    t.setOrientation(LinearLayout.VERTICAL);
+    GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {Ui.EMERALD, Ui.dark ? 0xFF0A2A20 : 0xFF1B5A44});
+    float r = Ui.dp(28);
+    g.setCornerRadii(new float[] {0, 0, 0, 0, r, r, r, r});
+    t.setBackground(g);
+    t.setElevation(Ui.dp(4));
+    LinearLayout h = new LinearLayout(this);
+    h.setGravity(Gravity.CENTER_VERTICAL);
+    h.setPadding(Ui.dp(20), Ui.dp(14), Ui.dp(16), 0);
+    LinearLayout gc = new LinearLayout(this);
+    gc.setOrientation(LinearLayout.VERTICAL);
+    gc.addView(Ui.ui(this, "السلام عليكم", 14, Ui.GOLD, true));
+    gc.addView(Ui.tv(this, "القرآن الكريم", 28, Ui.onBar(), true));
+    h.addView(gc, new LinearLayout.LayoutParams(0, -2, 1f));
+    android.widget.FrameLayout th = Ui.barButton(this, Ui.dark ? R.drawable.ic_sun : R.drawable.ic_moon, 44);
+    th.setContentDescription(Ui.dark ? "الوضع الفاتح" : "الوضع الداكن");
+    th.setOnClickListener(v -> crossfade(() -> { Ui.dark = !Ui.dark; store.setDark(Ui.dark); refresh(); }));
+    h.addView(th);
+    android.widget.FrameLayout se = Ui.barButton(this, R.drawable.ic_search, 44);
+    se.setContentDescription("بحث");
+    LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(Ui.dp(44), Ui.dp(44));
+    sl.setMarginStart(Ui.dp(8));
+    se.setOnClickListener(v -> crossfade(() -> { searching = true; refresh(); }));
+    h.addView(se, sl);
+    t.addView(h);
+    View cc = continueCard();
+    cc.setPadding(Ui.dp(16), Ui.dp(14), Ui.dp(16), Ui.dp(20));
+    t.addView(cc);
+    return t;
+  }
+
+  /** Four soft-tinted quick sections, like the "Popular" grid in the reference design. */
+  View sectionTiles() {
+    LinearLayout w = new LinearLayout(this);
+    w.setOrientation(LinearLayout.VERTICAL);
+    w.setPadding(Ui.dp(16), Ui.dp(16), Ui.dp(16), Ui.dp(4));
+    w.addView(Ui.ui(this, "الأقسام", 16, Ui.text(), true));
+    LinearLayout row = new LinearLayout(this);
+    LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
+    rl.topMargin = Ui.dp(10);
+    w.addView(row, rl);
+    String[] names = {"السور", "الأجزاء", "العلامات", "الأذكار"};
+    int[] icons = {R.drawable.ic_book, R.drawable.ic_list, R.drawable.ic_bookmark, R.drawable.ic_sparkle};
+    int[] tintL = {0xFFD8EFE2, 0xFFFBE7DC, 0xFFFFF1C9, 0xFFE3E0F7};
+    int[] tintD = {0xFF123A2D, 0xFF3A2A22, 0xFF3A3318, 0xFF26233F};
+    int[] ink = {0xFF1F6B52, 0xFFB5562B, 0xFF8A6A00, 0xFF5A4FB0};
+    int[] inkD = {0xFF74DB9D, 0xFFF0A27A, 0xFFE9C349, 0xFFB7AEF5};
+    for (int i = 0; i < 4; i++) {
+      final int k = i;
+      LinearLayout tl = new LinearLayout(this);
+      tl.setOrientation(LinearLayout.VERTICAL);
+      tl.setGravity(Gravity.CENTER);
+      tl.setBackground(Ui.rect(Ui.dark ? tintD[i] : tintL[i], 18, 0, 0));
+      int col = Ui.dark ? inkD[i] : ink[i];
+      tl.addView(Ui.icon(this, icons[i], 26, col), new LinearLayout.LayoutParams(Ui.dp(26), Ui.dp(26)));
+      TextView tx = Ui.ui(this, names[i], 13, Ui.dark ? Ui.text() : 0xFF1A2E26, true);
+      tx.setGravity(Gravity.CENTER);
+      LinearLayout.LayoutParams txl = new LinearLayout.LayoutParams(-2, -2);
+      txl.topMargin = Ui.dp(8);
+      tl.addView(tx, txl);
+      tl.setClickable(true);
+      tl.setOnClickListener(v -> {
+        if (k == 3) { tab = 1; showShell(); }
+        else { int[] f = {0, 3, 4}; if (filter != f[k]) setFilter(f[k]); }
+      });
+      Ui.press(tl);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(84), 1f);
+      if (i > 0) lp.setMarginStart(Ui.dp(10));
+      row.addView(tl, lp);
+    }
     return w;
   }
 
@@ -885,7 +972,7 @@ public class MainActivity extends Activity {
     num.setTypeface(Ui.w600());
     num.setGravity(Gravity.CENTER);
     num.setIncludeFontPadding(false);
-    num.setBackground(Ui.oval(Ui.medallion(), Ui.GOLD_LINE, 1.5f));
+    num.setBackground(Ui.rect(Ui.medallion(), sizeDp * 0.32f, Ui.withAlpha(Ui.GOLD_LINE, 0.55f), 1));
     num.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(sizeDp), Ui.dp(sizeDp)));
     return num;
   }

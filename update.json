@@ -1,8 +1,8 @@
 {
-  "versionCode": 29,
-  "versionName": "2.6.3",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.6.3/quran-app-2.6.3.apk",
-  "sha256": "d040138139f31ff68f1b8e1f954161520cd2466a7abe09eb2aaa2e37d4c31dc0",
-  "notes": "زر لتكبير قائمة القرّاء أو سحب المقبض للأعلى، وفتح رواية واحدة في كل مرة (الأكورديون حصري)، وشريط ثابت واضح يشرح أيقونتي التوقيت الدقيق والتقديري.",
+  "versionCode": 30,
+  "versionName": "2.7.0",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.7.0/quran-app-2.7.0.apk",
+  "sha256": "45e8a2f1543bff83ac24c02e00a27279af972f5dbd4a33656639907bd1d799dc",
+  "notes": "تصميم جديد مستوحى من تطبيق Hafiz: شريط علوي أخضر بحواف مدورة، بطاقة متابعة القراءة برسم المصحف، وأقسام ملونة سريعة (السور، الأجزاء، العلامات، الأذكار).",
   "force": false
 }

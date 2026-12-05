@@ -121,9 +121,9 @@ final class SurahScreen {
   void build() {
     LinearLayout head = new LinearLayout(a);
     head.setOrientation(LinearLayout.VERTICAL);
-    head.setBackgroundColor(Ui.barSolid());
+    head.setBackground(Ui.topBarBg());
     head.setElevation(Ui.dp(4));
-    head.setPadding(Ui.dp(16), Ui.dp(8), Ui.dp(16), Ui.dp(10));
+    head.setPadding(Ui.dp(16), Ui.dp(8), Ui.dp(16), Ui.dp(14));
     LinearLayout hr = new LinearLayout(a);
     hr.setGravity(Gravity.CENTER_VERTICAL);
     FrameLayout back = Ui.barButton(a, R.drawable.ic_back, 48);

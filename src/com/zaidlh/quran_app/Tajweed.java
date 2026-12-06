@@ -19,7 +19,7 @@ final class Tajweed {
   // gold #E9C349 is reserved for highlights/markers and never used here
   private static final int[] LIGHT = {
     0xFF5F6368, 0xFF5F6368, 0xFF5F6368, // h hamzat wasl, s silent, l lam shamsiyyah
-    0xFF1565C0, 0xFF3949AB, 0xFF1A3E9E, 0xFF0D2B6B, // n madda 2, p madda 2/4/6, o madda 4-5, m madda 6
+    0xFF026DB3, 0xFF0E7C6B, 0xFF7A3DB8, 0xFFA03A6E, // n,p,o,m madds: four distinct hues (user spec, detailed mode)
     0xFFC62828, // q qalaqah
     0xFFAD1457, 0xFF8E24AA, // c ikhafa shafawi, f ikhafa
     0xFF556B0F, // w idgham shafawi
@@ -30,7 +30,7 @@ final class Tajweed {
   };
   private static final int[] DARK = {
     0xFF9AA0A6, 0xFF9AA0A6, 0xFF9AA0A6,
-    0xFF82AFFF, 0xFF9FA8DA, 0xFF8FA8F5, 0xFF8B9FF0,
+    0xFF9CC0FF, 0xFF5ED4C0, 0xFFC4A0F0, 0xFFE892BE,
     0xFFEF5350,
     0xFFF48FB1, 0xFFCE93D8,
     0xFFC0CA33,
@@ -63,6 +63,51 @@ final class Tajweed {
   };
 
   static int color(int identIdx, boolean dark) { return (dark ? DARK : LIGHT)[identIdx]; }
+
+  /** Simplified mode: the 17 idents collapse into the user's six color groups. */
+  static final int[] SIMP = {
+    0, 0, 0,       // h,s,l -> لا يُنطق
+    1, 1, 1, 1,    // n,p,o,m -> المدود
+    2,             // q -> القلقلة
+    3, 3,          // c,f -> الإخفاء والغنة
+    4,             // w -> الإدغام
+    5,             // i -> الإقلاب
+    4, 4,          // a,u -> الإدغام
+    4, 4,          // d,b -> الإدغام
+    3,             // g -> الإخفاء والغنة
+  };
+  static final String[] SIMP_NAMES = {"لا يُنطق", "المدود", "القلقلة", "الإخفاء والغنة", "الإدغام", "الإقلاب"};
+  static final String[] SIMP_DESC = {
+    "حرف يُكتب ولا يُلفظ",
+    "إطالة الصوت بحرف المد",
+    "صدى خفيف عند نطق الحرف الساكن من حروف (قطب جد)",
+    "نطق النون الساكنة أو التنوين بين الإظهار والإدغام مع غنة",
+    "دمج النون أو الميم الساكنة في الحرف الذي بعدها",
+    "قلب النون الساكنة أو التنوين ميمًا مخفاة قبل الباء",
+  };
+  // Verified palettes (contrast >= 4.5:1 on cream/white/dark, pairwise CIEDE2000 >= 25,
+  // >= 25 from the page text color, deuteranopia/protanopia separable, far from gold and system blue).
+  private static final int[] SIMP_LIGHT = {
+    0xFF2E756F, 0xFF026DB3, 0xFFA82F3D, 0xFF632F80, 0xFF2B4F01, 0xFF955F00,
+  };
+  private static final int[] SIMP_DARK = {
+    0xFF6DA09C, 0xFF9CC0FF, 0xFFEA5F68, 0xFFBF81CA, 0xFF79DA80, 0xFFE2872C,
+  };
+
+  /** Mode-aware color: simplified collapses to the six group colors. */
+  static int color(int identIdx, boolean dark, boolean simplified) {
+    if (!simplified) return color(identIdx, dark);
+    int g = SIMP[identIdx];
+    return (dark ? SIMP_DARK : SIMP_LIGHT)[g];
+  }
+
+  /** Guide grouping: section titles and the ident indexes under each, in display order. */
+  static final String[] GROUP_NAMES = {
+    "حروف لا تُنطق", "المدود", "القلقلة", "النون الساكنة والتنوين", "الميم الساكنة", "الغنة",
+  };
+  static final int[][] GROUPS = {
+    {0, 1, 2}, {3, 4, 5, 6}, {7}, {9, 11, 12, 13, 14, 15}, {8, 10}, {16},
+  };
 
   /** [ayah][span]{start, len, identIdx} over the bundled uthmani text; a null ayah entry
       means that ayah failed validation and shows plain. Parsed once per surah and cached. */
@@ -125,6 +170,34 @@ final class Tajweed {
     }
     TXT.put(n, out);
     return out;
+  }
+
+  /** Up to max real examples (the word containing a span of this rule) as "word|surah|ayah" strings. */
+  static synchronized String[] examples(Context c, int identIdx, int max) {
+    java.util.ArrayList<String> out = new java.util.ArrayList<>();
+    outer:
+    for (int n = 1; n <= 30; n++) {
+      int[][][] tg = surah(c, n);
+      String[] tx = text(c, n);
+      if (tg == null || tx == null) continue;
+      for (int k = 0; k < tg.length; k++) {
+        if (tg[k] == null || k >= tx.length) continue;
+        for (int[] sp : tg[k]) {
+          if (sp[2] != identIdx) continue;
+          String t = tx[k];
+          int s = sp[0], e2 = sp[0] + sp[1];
+          if (s < 0 || e2 > t.length()) continue;
+          while (s > 0 && t.charAt(s - 1) != ' ') s--;
+          while (e2 < t.length() && t.charAt(e2) != ' ') e2++;
+          String w = t.substring(s, e2).replace("﻿", "");
+          if (!w.isEmpty()) {
+            out.add(w + "|" + n + "|" + (k + 1) + "|" + (sp[0] - s) + "|" + sp[1]);
+            if (out.size() >= max) break outer;
+          }
+        }
+      }
+    }
+    return out.toArray(new String[0]);
   }
 
   /** A short real example (the word containing the first span of this rule) for the guide sheet. */

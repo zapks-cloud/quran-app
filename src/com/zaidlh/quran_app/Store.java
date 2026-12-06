@@ -131,6 +131,9 @@ final class Store {
   /** Page-mode page background: 0 cream, 1 white, 2 dark. */
   int pageBg() { return Math.max(0, Math.min(2, p.getInt("page_bg", 0))); }
   void setPageBg(int v) { p.edit().putInt("page_bg", v).apply(); }
+  /** Tajweed coloring mode: 0 simplified (six colors, default), 1 detailed (per-rule). */
+  int colorMode() { return p.getInt("color_mode", 0); }
+  void setColorMode(int v) { p.edit().putInt("color_mode", v).apply(); }
 
   // ---- tajweed coloring + user word highlights ----
   boolean tajweedOn() { return p.getBoolean("tajweed_on", false); }

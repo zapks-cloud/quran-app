@@ -68,6 +68,8 @@ final class SurahScreen {
   FrameLayout playCircle, miniPlayCircle, prevB, nextB;
   android.widget.ImageView playIcon, miniPlayIcon;
   int lastAnim = -1, playingIdx = -1, lastPlay = -1, bottomInset, maxExpandedH = 0, highlight = -1;
+  int flashS = -1, flashK = -1, flashW0 = -1, flashW1 = -1;
+  boolean flashOn;
   float pendingSeek = -1f;
   // v2.6.0 full-surah mode: one file per surah, ayah follows the playback position
   boolean full, fullFailed;
@@ -242,6 +244,7 @@ final class SurahScreen {
     list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
       public void onScrollStateChanged(android.widget.AbsListView v, int st) {
         if (st == SCROLL_STATE_TOUCH_SCROLL) userScrollAt = System.currentTimeMillis();
+        if (st != SCROLL_STATE_IDLE) dismissWordMenu();
       }
       public void onScroll(android.widget.AbsListView v, int f, int c, int t) {
         View ch = v.getChildAt(0);
@@ -1717,6 +1720,23 @@ final class SurahScreen {
         showWordMenu(rawX, rawY, kk2, w0, w1, () -> v.setSelPreview(null));
       }
       public boolean onTapWord(int off, float rawX, float rawY) {
+        // a short tap on a colored letter shows its rule bubble; anything else keeps prior behavior
+        if (a.store.tajweedOn()) {
+          int[][][] tg = Tajweed.surah(a, n);
+          if (tg != null) {
+            for (int[] r2 : ayRange) {
+              if (off >= r2[0] && off < r2[1]) {
+                int k = r2[2], rel = off - r2[0];
+                if (k < tg.length && tg[k] != null) {
+                  for (int[] sp : tg[k]) {
+                    if (rel >= sp[0] && rel < sp[0] + sp[1]) { ruleBubble(rawX, rawY, sp[2]); return true; }
+                  }
+                }
+                break;
+              }
+            }
+          }
+        }
         int[] x = wordAt(off);
         if (x == null) return false;
         Highlights.H h = Highlights.at(a.store, n, x[0] + 1, x[1]);
@@ -1768,7 +1788,7 @@ final class SurahScreen {
     w.addView(over, new LinearLayout.LayoutParams(-1, 0));
     PageScroll sv = new PageScroll(a);
     sv.addView(w);
-    sv.cb = live ? dyy -> scrollDir(dyy) : null;
+    sv.cb = live ? dyy -> { scrollDir(dyy); dismissWordMenu(); } : null;
     if (live) sv.overFn = () -> zen || player == null || player.getVisibility() != View.VISIBLE ? 0 : player.getHeight();
     final int[] fittedSig = {-1};
     final float lsMult = a.store.lineSpace() == 0 ? 1.0f : a.store.lineSpace() == 2 ? 1.35f : 1.15f;
@@ -2003,7 +2023,7 @@ final class SurahScreen {
         for (int[] sp : tg[k]) {
           int x0 = st + sp[0], x1 = st + sp[0] + sp[1];
           if (x0 >= st && x1 <= en && x1 > x0)
-            ssb.setSpan(new android.text.style.ForegroundColorSpan(Tajweed.color(sp[2], darkBg)), x0, x1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            ssb.setSpan(new android.text.style.ForegroundColorSpan(Tajweed.color(sp[2], darkBg, a.store.colorMode() == 0)), x0, x1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
       }
     }
@@ -2016,6 +2036,8 @@ final class SurahScreen {
           if (w0 > w1) continue;
           int x0 = st + ws[w0][0], x1 = st + ws[w1][1];
           int col = Highlights.bg(h.c, darkBg);
+          if (flashOn && sn == flashS && k == flashK && h.w0 == flashW0 && h.w1 == flashW1)
+            col = (0xB0 << 24) | (col & 0xFFFFFF);
           if (pageMode) ssb.setSpan(new WordHl(col), x0, x1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
           else ssb.setSpan(new android.text.style.BackgroundColorSpan(col), x0, x1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
@@ -2086,9 +2108,21 @@ final class SurahScreen {
     int mw = row.getMeasuredWidth(), mh = row.getMeasuredHeight();
     int sw = a.getResources().getDisplayMetrics().widthPixels;
     int x = Math.max(Ui.dp(8), Math.min((int) rawX - mw / 2, sw - mw - Ui.dp(8)));
-    int y = (int) rawY - mh - Ui.dp(28);
-    if (y < Ui.dp(8)) y = (int) rawY + Ui.dp(16);
+    int gap = Ui.dp(10);
+    // above the word directly; if the space above is too small, below it with an offset
+    // that keeps the word itself uncovered (approx one line below the touch point)
+    int y = (int) rawY - mh - gap;
+    if (y < Ui.dp(8) + statusTop()) {
+      float lineH = Math.max(Ui.FONT_SP[a.store.fontLevel()], 22f) * a.getResources().getDisplayMetrics().scaledDensity * 2.0f;
+      y = (int) rawY + Math.round(lineH / 2f) + gap;
+    }
     wordMenu.showAtLocation(a.getWindow().getDecorView(), Gravity.TOP | Gravity.START, x, y);
+  }
+
+  /** Status bar height: the top limit the floating word menu never crosses. */
+  int statusTop() {
+    int id = a.getResources().getIdentifier("status_bar_height", "dimen", "android");
+    return id > 0 ? a.getResources().getDimensionPixelSize(id) : Ui.dp(24);
   }
 
   private android.widget.PopupWindow wordMenu;
@@ -2129,42 +2163,204 @@ final class SurahScreen {
     dlg.show();
   }
 
-  /** Color guide sheet: every tajweed rule used, its color, its Arabic name and a real example word. */
+  /** Color guide sheet: rules grouped under section headings, disclaimer pinned at the bottom. */
+  /** Simplified group -> representative ident for example lookup. */
+  static final int[] SIMP_REP = {0, 3, 7, 9, 12, 11};
+
+  /** An 88x56 example card on the current page background: the example word with only the rule's
+   *  letters colored, the rest in the page text color, and "surah - ayah" at 11sp below. Tapping
+   *  the card opens that ayah. packed: word|surah|ayah|startInWord|len. */
+  View exCard(String packed, int col2, boolean pd) {
+    final String[] ps = packed.split("\\|");
+    final int sn = Integer.parseInt(ps[1]), ay = Integer.parseInt(ps[2]);
+    int s0 = Integer.parseInt(ps[3]), ln = Integer.parseInt(ps[4]);
+    LinearLayout card = new LinearLayout(a);
+    card.setOrientation(LinearLayout.VERTICAL);
+    card.setGravity(Gravity.CENTER_HORIZONTAL);
+    TextView wv = Ui.tv(a, "", 16, pageTextColor(), true);
+    android.text.SpannableString ss = new android.text.SpannableString(ps[0]);
+    if (s0 >= 0 && s0 + ln <= ps[0].length())
+      ss.setSpan(new android.text.style.ForegroundColorSpan(col2), s0, s0 + ln, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    wv.setText(ss);
+    wv.setGravity(Gravity.CENTER);
+    wv.setMaxLines(1);
+    wv.setBackground(Ui.rect(pageBgColor(), 10, Ui.withAlpha(Ui.GOLD_LINE, 0.30f), 1f));
+    wv.setPadding(Ui.dp(6), 0, Ui.dp(6), 0);
+    card.addView(wv, new LinearLayout.LayoutParams(Ui.dp(88), Ui.dp(56)));
+    TextView cap = Ui.ui(a, Surahs.NAMES[sn - 1] + " " + Arabic.toAr(ay), 11, Ui.onBarSub(), false);
+    cap.setGravity(Gravity.CENTER);
+    card.addView(cap, new LinearLayout.LayoutParams(-2, -2));
+    card.setOnClickListener(v -> a.openSurah(sn, ay));
+    return card;
+  }
+
   void guideSheet() {
     sheetKind = 7;
     ensureSheet();
     sheet.removeAllViews();
     sheet.addView(handleView());
     sheetTitle("دليل ألوان التجويد");
-    final boolean dk = Ui.dark;
-    for (int i = 0; i < Tajweed.NAMES.length; i++) {
-      final int col = Tajweed.color(i, dk);
-      LinearLayout r = new LinearLayout(a);
-      r.setGravity(Gravity.CENTER_VERTICAL);
-      r.setPadding(Ui.dp(20), Ui.dp(7), Ui.dp(20), Ui.dp(7));
-      View dot = new View(a);
-      dot.setBackground(Ui.oval(col, 0, 0));
-      r.addView(dot, new LinearLayout.LayoutParams(Ui.dp(16), Ui.dp(16)));
-      LinearLayout tx = new LinearLayout(a);
-      tx.setOrientation(LinearLayout.VERTICAL);
-      tx.setPadding(Ui.dp(12), 0, Ui.dp(12), 0);
-      tx.addView(Ui.ui(a, Tajweed.NAMES[i], 15, Ui.onBar(), true));
-      tx.addView(Ui.ui(a, Tajweed.DESC[i], 12, Ui.onBarSub(), false));
-      r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
-      String ex = Tajweed.example(a, i);
-      if (ex != null && !ex.isEmpty()) {
-        TextView ev = Ui.tv(a, ex, 18, col, true);
-        ev.setMaxLines(1);
-        r.addView(ev, new LinearLayout.LayoutParams(-2, -2));
+    final boolean simp = a.store.colorMode() == 0;
+    final boolean pd = a.store.pageBg() == 2; // the guide follows the page background, not the app mode
+    TextView intro = Ui.ui(a, "الألوان تساعدك على معرفة حكم الحرف أثناء القراءة", 13, Ui.onBarSub(), false);
+    intro.setPadding(Ui.dp(20), Ui.dp(2), Ui.dp(20), Ui.dp(4));
+    sheet.addView(intro, new LinearLayout.LayoutParams(-1, -2));
+    segBarRow("نمط التلوين", new String[] {"مبسّط", "مفصّل"}, a.store.colorMode(), i2 -> { a.store.setColorMode(i2); applyReading(); guideSheet(); });
+    Ui.MaxHScroll sv = new Ui.MaxHScroll(a);
+    sv.maxPx = sheetCap(Ui.dp(28 + 48 + 44 + 96) + bottomInset);
+    LinearLayout col = new LinearLayout(a);
+    col.setOrientation(LinearLayout.VERTICAL);
+    final java.util.HashMap<Integer, View> rowByRule = new java.util.HashMap<>();
+    final java.util.HashSet<Integer> expanded = new java.util.HashSet<>();
+    // chips: the rules present on the open page only; tapping a chip scrolls to its row
+    int pg = pageOn() && pager != null ? Mushaf.firstPage(n) + pager.page() : Mushaf.pageOf(n, cur + 1);
+    final java.util.ArrayList<Integer> onPage = new java.util.ArrayList<>();
+    if (pg >= 1 && ayahs != null && a.store.tajweedOn()) {
+      int[][][] tg = Tajweed.surah(a, n);
+      if (tg != null) {
+        for (int k = 0; k < ayahs.length && k < tg.length; k++) {
+          if (Mushaf.pageOf(n, k + 1) != pg || tg[k] == null) continue;
+          for (int[] sp : tg[k]) {
+            int key = simp ? Tajweed.SIMP[sp[2]] : sp[2];
+            if (!onPage.contains(key)) onPage.add(key);
+          }
+        }
       }
-      sheet.addView(r, new LinearLayout.LayoutParams(-1, -2));
     }
+    if (!onPage.isEmpty()) {
+      TextView chl = Ui.ui(a, "في هذه الصفحة", 13, Ui.onBarSub(), true);
+      chl.setPadding(Ui.dp(20), Ui.dp(8), Ui.dp(20), Ui.dp(2));
+      col.addView(chl, new LinearLayout.LayoutParams(-1, -2));
+      android.widget.HorizontalScrollView hsv = new android.widget.HorizontalScrollView(a);
+      hsv.setHorizontalScrollBarEnabled(false);
+      LinearLayout ch = new LinearLayout(a);
+      ch.setPadding(Ui.dp(16), 0, Ui.dp(16), Ui.dp(4));
+      for (final int key : onPage) {
+        int ident = simp ? SIMP_REP[key] : key;
+        String nm = simp ? Tajweed.SIMP_NAMES[key] : Tajweed.NAMES[ident];
+        LinearLayout chip = new LinearLayout(a);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setPadding(Ui.dp(10), Ui.dp(4), Ui.dp(10), Ui.dp(4));
+        chip.setBackground(Ui.rect(Ui.withAlpha(Ui.WHITE, 0.08f), 14, 0, 0));
+        View dot = new View(a);
+        dot.setBackground(Ui.rect(Tajweed.color(ident, pd, simp), 4, 0, 0));
+        chip.addView(dot, new LinearLayout.LayoutParams(Ui.dp(12), Ui.dp(12)));
+        TextView ct = Ui.ui(a, nm, 12, Ui.onBar(), false);
+        ct.setPadding(Ui.dp(6), 0, 0, 0);
+        chip.addView(ct, new LinearLayout.LayoutParams(-2, -2));
+        chip.setOnClickListener(v -> { View r = rowByRule.get(key); if (r != null) sv.scrollTo(0, r.getTop()); });
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2);
+        cl.setMargins(Ui.dp(4), 0, Ui.dp(4), 0);
+        ch.addView(chip, cl);
+      }
+      hsv.addView(ch);
+      col.addView(hsv, new LinearLayout.LayoutParams(-1, -2));
+    }
+    // rows: simplified shows the six merged rules under their headings (empty headings skipped);
+    // detailed shows every rule under the six fixed headings
+    for (int g = 0; g < Tajweed.GROUPS.length; g++) {
+      final int[] ruleKeys;
+      if (simp) {
+        if (g == 0) ruleKeys = new int[] {0};
+        else if (g == 1) ruleKeys = new int[] {1};
+        else if (g == 2) ruleKeys = new int[] {2};
+        else if (g == 3) ruleKeys = new int[] {3, 4, 5};
+        else continue; // الميم الساكنة والغنة merge into الإخفاء والغنة / الإدغام in simplified mode
+      } else ruleKeys = Tajweed.GROUPS[g];
+      TextView gh = Ui.ui(a, Tajweed.GROUP_NAMES[g], 13, Ui.onBarSub(), true);
+      gh.setPadding(Ui.dp(20), Ui.dp(g == 0 ? 6 : 12), Ui.dp(20), Ui.dp(2));
+      col.addView(gh, new LinearLayout.LayoutParams(-1, -2));
+      for (int gi = 0; gi < ruleKeys.length; gi++) {
+        final int key = ruleKeys[gi];
+        final int ident = simp ? SIMP_REP[key] : key;
+        final int col2 = Tajweed.color(ident, pd, simp);
+        final String nm = simp ? Tajweed.SIMP_NAMES[key] : Tajweed.NAMES[ident];
+        final String dsc = simp ? Tajweed.SIMP_DESC[key] : Tajweed.DESC[ident];
+        final LinearLayout r = new LinearLayout(a);
+        r.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout top = new LinearLayout(a);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(Ui.dp(20), Ui.dp(7), Ui.dp(20), Ui.dp(7));
+        View box = new View(a);
+        box.setBackground(Ui.rect(col2, 6, 0, 0));
+        top.addView(box, new LinearLayout.LayoutParams(Ui.dp(20), Ui.dp(20)));
+        LinearLayout tx = new LinearLayout(a);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.setPadding(Ui.dp(12), 0, Ui.dp(12), 0);
+        tx.addView(Ui.ui(a, nm, 16, Ui.onBar(), true));
+        tx.addView(Ui.ui(a, dsc, 13, Ui.onBarSub(), false));
+        top.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
+        final String[] exs = Tajweed.examples(a, ident, 2);
+        if (exs.length > 0) top.addView(exCard(exs[0], col2, pd), new LinearLayout.LayoutParams(-2, -2));
+        r.addView(top, new LinearLayout.LayoutParams(-1, -2));
+        final LinearLayout extra = new LinearLayout(a);
+        extra.setOrientation(LinearLayout.VERTICAL);
+        extra.setPadding(Ui.dp(20), 0, Ui.dp(20), Ui.dp(8));
+        extra.setVisibility(View.GONE);
+        TextView full = Ui.ui(a, dsc, 13, Ui.onBarSub(), false);
+        full.setLineSpacing(0, 1.35f);
+        extra.addView(full, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout ex2 = new LinearLayout(a);
+        ex2.setPadding(0, Ui.dp(6), 0, 0);
+        for (String p2 : exs) {
+          LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(-2, -2);
+          el.setMargins(Ui.dp(4), 0, Ui.dp(4), 0);
+          ex2.addView(exCard(p2, col2, pd), el);
+        }
+        if (exs.length > 0) extra.addView(ex2, new LinearLayout.LayoutParams(-1, -2));
+        r.addView(extra, new LinearLayout.LayoutParams(-1, -2));
+        top.setClickable(true);
+        top.setOnClickListener(v -> {
+          boolean on = !expanded.contains(key + (simp ? 100 : 0));
+          int ek = key + (simp ? 100 : 0);
+          if (on) expanded.add(ek); else expanded.remove(ek);
+          extra.setVisibility(on ? View.VISIBLE : View.GONE);
+        });
+        rowByRule.put(key, r);
+        col.addView(r, new LinearLayout.LayoutParams(-1, -2));
+      }
+    }
+    sv.addView(col);
+    sheet.addView(sv, new LinearLayout.LayoutParams(-1, -2));
+    View line = new View(a);
+    line.setBackgroundColor(Ui.withAlpha(Ui.GOLD_LINE, 0.30f));
+    sheet.addView(line, new LinearLayout.LayoutParams(-1, Ui.dp(1)));
     TextView ft = Ui.ui(a, "التلوين وسيلة مساعدة وقد لا يشمل كل المواضع", 12, Ui.onBarSub(), false);
     ft.setGravity(Gravity.CENTER);
-    ft.setPadding(Ui.dp(24), Ui.dp(14), Ui.dp(24), Ui.dp(10));
+    ft.setPadding(Ui.dp(24), Ui.dp(10), Ui.dp(24), Ui.dp(10) + bottomInset);
     sheet.addView(ft, new LinearLayout.LayoutParams(-1, -2));
-    View pad = new View(a);
-    sheet.addView(pad, new LinearLayout.LayoutParams(-1, Ui.dp(10)));
+  }
+
+  /** Small bubble above a tapped colored letter: the rule's color box and name, with a
+   *  "دليل الألوان" link that opens the guide. */
+  void ruleBubble(float rawX, float rawY, int identIdx) {
+    final boolean simp = a.store.colorMode() == 0;
+    final boolean pd = a.store.pageBg() == 2;
+    int g = Tajweed.SIMP[identIdx];
+    String nm = simp ? Tajweed.SIMP_NAMES[g] : Tajweed.NAMES[identIdx];
+    int col2 = Tajweed.color(identIdx, pd, simp);
+    LinearLayout b = new LinearLayout(a);
+    b.setGravity(Gravity.CENTER_VERTICAL);
+    b.setPadding(Ui.dp(12), Ui.dp(8), Ui.dp(12), Ui.dp(8));
+    b.setBackground(Ui.rect(pd ? 0xFF26201A : 0xFF2B2118, 16, 0, 0));
+    View box = new View(a);
+    box.setBackground(Ui.rect(col2, 4, 0, 0));
+    b.addView(box, new LinearLayout.LayoutParams(Ui.dp(14), Ui.dp(14)));
+    TextView tv = Ui.ui(a, nm, 14, 0xFFF4FBF7, true);
+    tv.setPadding(Ui.dp(8), 0, Ui.dp(8), 0);
+    b.addView(tv, new LinearLayout.LayoutParams(-2, -2));
+    TextView link = Ui.ui(a, "دليل الألوان", 13, Ui.GOLD, true);
+    b.addView(link, new LinearLayout.LayoutParams(-2, -2));
+    final android.widget.PopupWindow pw = new android.widget.PopupWindow(b, -2, -2, true);
+    pw.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+    pw.setElevation(Ui.dp(8));
+    link.setOnClickListener(v -> { pw.dismiss(); guideSheet(); });
+    b.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+    int bw = b.getMeasuredWidth(), bh = b.getMeasuredHeight();
+    int x = (int) rawX - bw / 2;
+    int y = (int) rawY - bh - Ui.dp(14);
+    if (y < statusTop()) y = (int) rawY + Ui.dp(14);
+    pw.showAtLocation(a.getWindow().getDecorView(), Gravity.TOP | Gravity.START, Math.max(Ui.dp(8), x), y);
   }
 
   /** Reading settings as a bottom sheet (sheetKind 5): font size slider, line spacing, page background, keep screen on. */
@@ -2174,6 +2370,26 @@ final class SurahScreen {
     sheet.removeAllViews();
     sheet.addView(handleView());
     sheetTitle("إعدادات القراءة");
+    // live preview: one ayah line that follows font size, line spacing and page background
+    final LinearLayout pvBox = new LinearLayout(a);
+    pvBox.setGravity(Gravity.CENTER);
+    pvBox.setPadding(Ui.dp(16), Ui.dp(12), Ui.dp(16), Ui.dp(12));
+    final TextView pv = Ui.tv(a, "", Ui.FONT_SP[a.store.fontLevel()], pageTextColor(), false);
+    pv.setMaxLines(1);
+    pv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    pv.setGravity(Gravity.CENTER);
+    pvBox.addView(pv, new LinearLayout.LayoutParams(-1, -2));
+    final Runnable updPrev = () -> {
+      pv.setText(ayahs != null && cur >= 0 && cur < ayahs.length ? ayahs[cur] : "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ");
+      pv.setTextSize(Ui.FONT_SP[a.store.fontLevel()]);
+      pv.setTextColor(pageTextColor());
+      pv.setLineSpacing(0f, a.store.lineSpace() == 0 ? 1.0f : a.store.lineSpace() == 2 ? 1.35f : 1.15f);
+      pvBox.setBackground(Ui.rect(pageBgColor(), 14, Ui.withAlpha(Ui.GOLD_LINE, 0.30f), 1f));
+    };
+    updPrev.run();
+    LinearLayout.LayoutParams pvl = new LinearLayout.LayoutParams(-1, -2);
+    pvl.setMargins(Ui.dp(20), 0, Ui.dp(20), Ui.dp(4));
+    sheet.addView(pvBox, pvl);
     TextView fl = Ui.ui(a, "حجم الخط", 14, Ui.onBar(), true);
     fl.setPadding(Ui.dp(20), Ui.dp(8), Ui.dp(20), 0);
     sheet.addView(fl, new LinearLayout.LayoutParams(-1, -2));
@@ -2183,15 +2399,26 @@ final class SurahScreen {
     LinearLayout.LayoutParams sbl = new LinearLayout.LayoutParams(-1, -2);
     sbl.setMargins(Ui.dp(16), 0, Ui.dp(16), 0);
     sheet.addView(sb, sbl);
+    LinearLayout fnames = new LinearLayout(a);
+    String[] fn = {"صغير", "متوسط", "كبير"};
+    int[] fg = {Gravity.START | Gravity.CENTER_VERTICAL, Gravity.CENTER, Gravity.END | Gravity.CENTER_VERTICAL};
+    for (int i = 0; i < 3; i++) {
+      TextView f = Ui.ui(a, fn[i], 12, Ui.onBarSub(), false);
+      f.setGravity(fg[i]);
+      fnames.addView(f, new LinearLayout.LayoutParams(0, -2, 1f));
+    }
+    LinearLayout.LayoutParams fnl = new LinearLayout.LayoutParams(-1, -2);
+    fnl.setMargins(Ui.dp(24), Ui.dp(2), Ui.dp(24), 0);
+    sheet.addView(fnames, fnl);
     sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
       public void onProgressChanged(android.widget.SeekBar b, int p2, boolean fromUser) {
-        if (fromUser && p2 != a.store.fontLevel()) { a.store.setFontLevel(p2); applyReading(); }
+        if (fromUser && p2 != a.store.fontLevel()) { a.store.setFontLevel(p2); applyReading(); updPrev.run(); }
       }
       public void onStartTrackingTouch(android.widget.SeekBar b) { }
       public void onStopTrackingTouch(android.widget.SeekBar b) { }
     });
-    segBarRow("تباعد الأسطر", new String[] {"ضيق", "عادي", "واسع"}, a.store.lineSpace(), i2 -> { a.store.setLineSpace(i2); applyReading(); });
-    segBarRow("خلفية الصفحة", new String[] {"كريمية", "بيضاء", "داكنة"}, a.store.pageBg(), i2 -> { a.store.setPageBg(i2); applyReading(); });
+    segBarRow("تباعد الأسطر", new String[] {"ضيق", "عادي", "واسع"}, a.store.lineSpace(), i2 -> { a.store.setLineSpace(i2); applyReading(); updPrev.run(); });
+    segBarRow("خلفية الصفحة", new String[] {"كريمية", "بيضاء", "داكنة"}, a.store.pageBg(), i2 -> { a.store.setPageBg(i2); applyReading(); updPrev.run(); });
     LinearLayout tjr = new LinearLayout(a);
     tjr.setGravity(Gravity.CENTER_VERTICAL);
     tjr.setPadding(Ui.dp(20), 0, Ui.dp(12), 0);
@@ -2201,6 +2428,7 @@ final class SurahScreen {
     LinearLayout.LayoutParams tjrl = new LinearLayout.LayoutParams(-1, Ui.dp(52));
     tjrl.topMargin = Ui.dp(8);
     sheet.addView(tjr, tjrl);
+    segBarRow("نمط التلوين", new String[] {"مبسّط", "مفصّل"}, a.store.colorMode(), i2 -> { a.store.setColorMode(i2); applyReading(); });
     sheet.addView(actBarRow(R.drawable.ic_sparkle, "دليل الألوان", () -> guideSheet()), new LinearLayout.LayoutParams(-1, Ui.dp(52)));
     LinearLayout hlr = new LinearLayout(a);
     hlr.setGravity(Gravity.CENTER_VERTICAL);
@@ -2548,6 +2776,16 @@ final class SurahScreen {
   void flashCur() {
     highlight = cur;
     a.ui.postDelayed(() -> { if (highlight == cur && !destroyed) { highlight = -1; rowsChanged(); } }, 2500);
+  }
+
+  /** Softly blinks one word highlight twice (used when a highlights-screen row jumps here). */
+  void flashWord(int sn, int ay1, int w0, int w1) {
+    flashS = sn; flashK = ay1 - 1; flashW0 = w0; flashW1 = w1;
+    flashOn = true;
+    rowsChanged();
+    a.ui.postDelayed(() -> { flashOn = false; if (!destroyed) rowsChanged(); }, 420);
+    a.ui.postDelayed(() -> { if (flashS >= 0 && !destroyed) { flashOn = true; rowsChanged(); } }, 800);
+    a.ui.postDelayed(() -> { flashS = -1; flashK = -1; flashOn = false; if (!destroyed) rowsChanged(); }, 1250);
   }
 
   void save() { a.store.setLastRead(n, cur + 1); }

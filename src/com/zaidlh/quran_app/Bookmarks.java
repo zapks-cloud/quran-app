@@ -15,7 +15,7 @@ import android.widget.TextView;
 final class Bookmarks {
   private Bookmarks() { }
 
-  interface Jump { void on(int surah, int ayah); }
+  interface Jump { void on(int surah, int ayah, int w0, int w1); }
 
   /** Full-screen view added over the activity host. close removes it; jump fires on a row tap. */
   static View build(final MainActivity a, final Runnable close, final Jump jump) {
@@ -175,10 +175,10 @@ final class Bookmarks {
       previews.clear();
       hspans.clear();
       if (tab[0] == 1) {
-        delAll.setVisibility(View.GONE);
         java.util.List<Highlights.H> hls = Highlights.all(a.store);
+        delAll.setVisibility(hls.isEmpty() ? View.GONE : View.VISIBLE);
         if (hls.isEmpty()) {
-          TextView m = Ui.ui(a, "لا توجد تمييزات بعد. اضغط مطولًا على كلمة أثناء القراءة لتمييزها.", 15, Ui.sub(), false);
+          TextView m = Ui.ui(a, "لا توجد تمييزات بعد. اضغط مطوّلاً على أي كلمة لتمييزها", 15, Ui.sub(), false);
           m.setGravity(Gravity.CENTER);
           m.setLineSpacing(0, 1.4f);
           m.setPadding(Ui.dp(24), Ui.dp(48), Ui.dp(24), 0);
@@ -227,16 +227,31 @@ final class Bookmarks {
       }
     };
 
-    delAll.setOnClickListener(v -> Ui.confirm(a, R.drawable.ic_bookmark_on, "حذف كل العلامات",
-        "تُحذف كل العلامات المرجعية المحفوظة.", "حذف الكل", "إلغاء", () -> {
-          java.util.List<long[]> old = a.store.bookmarksFull();
-          for (long[] x : old) a.store.toggleBookmark((int) x[0], (int) x[1]);
-          fill[0].run();
-          snackbar.show("حُذفت كل العلامات", () -> {
-            for (long[] x : old) a.store.addBookmark((int) x[0], (int) x[1], x[2]);
+    delAll.setOnClickListener(v -> {
+      if (tab[0] == 1) {
+        Ui.confirm(a, R.drawable.ic_sparkle, "حذف كل التمييزات",
+            "تُحذف كل تمييزات الكلمات المحفوظة.", "حذف الكل", "إلغاء", () -> {
+              java.util.List<Highlights.H> old = Highlights.all(a.store);
+              for (Highlights.H hh : old) Highlights.remove(a.store, hh);
+              fill[0].run();
+              snackbar.show("حُذفت كل التمييزات", () -> {
+                for (Highlights.H hh : old) Highlights.put(a.store, hh);
+                fill[0].run();
+              });
+            });
+        return;
+      }
+      Ui.confirm(a, R.drawable.ic_bookmark_on, "حذف كل العلامات",
+          "تُحذف كل العلامات المرجعية المحفوظة.", "حذف الكل", "إلغاء", () -> {
+            java.util.List<long[]> old = a.store.bookmarksFull();
+            for (long[] x : old) a.store.toggleBookmark((int) x[0], (int) x[1]);
             fill[0].run();
+            snackbar.show("حُذفت كل العلامات", () -> {
+              for (long[] x : old) a.store.addBookmark((int) x[0], (int) x[1], x[2]);
+              fill[0].run();
+            });
           });
-        }));
+    });
 
     paintTabs[0].run();
     fill[0].run();
@@ -341,7 +356,7 @@ final class Bookmarks {
       return false;
     });
     r.setClickable(true);
-    r.setOnClickListener(v -> jump.on(s, ay));
+    r.setOnClickListener(v -> jump.on(s, ay, hl.w0, hl.w1));
     Ui.press(r);
     return outer;
   }
@@ -423,7 +438,7 @@ final class Bookmarks {
       return false;
     });
     r.setClickable(true);
-    r.setOnClickListener(v -> jump.on(s, ay));
+    r.setOnClickListener(v -> jump.on(s, ay, -1, -1));
     Ui.press(r);
     return outer;
   }

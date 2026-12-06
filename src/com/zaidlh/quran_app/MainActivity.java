@@ -1135,10 +1135,11 @@ public class MainActivity extends Activity {
   void openBookmarks() {
     if (bmView != null) return;
     hideKeyboard();
-    bmView = Bookmarks.build(this, this::closeBookmarks, (sn, ay) -> {
+    bmView = Bookmarks.build(this, this::closeBookmarks, (sn, ay, w0, w1) -> {
       closeBookmarks();
       if (surah != null && surah.n == sn) surah.jumpToAyah(ay);
       else { openSurah(sn, ay); if (surah != null) surah.flashCur(); }
+      if (surah != null && w0 >= 0) surah.flashWord(sn, ay, w0, w1);
     });
     host.addView(bmView, new FrameLayout.LayoutParams(-1, -1));
     bmView.setAlpha(0f);

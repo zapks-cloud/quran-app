@@ -39,6 +39,9 @@ import org.json.JSONObject;
 
 public class MainActivity extends Activity {
   static final String UPDATE_URL = "https://raw.githubusercontent.com/zapks-cloud/quran-app/main/update.json";
+  // raw.githubusercontent is CDN-cached up to 5 min per edge; a per-minute cache-buster
+  // makes a fresh release visible immediately instead of "لا يوجد تحديث" right after it ships
+  static String updateUrl() { return UPDATE_URL + "?t=" + (System.currentTimeMillis() / 60000L); }
   final Handler ui = new Handler(Looper.getMainLooper());
   final ExecutorService io = Executors.newFixedThreadPool(3);
   final Api api = new Api();
@@ -112,7 +115,7 @@ public class MainActivity extends Activity {
           ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(Notifs.UPD_ID);
           if (!updateShowing) io.execute(() -> {
             try {
-              JSONObject j = new JSONObject(Api.httpGet(UPDATE_URL));
+              JSONObject j = new JSONObject(Api.httpGet(updateUrl()));
               if (j.getInt("versionCode") > versionCode && j.getString("apkUrl").startsWith("https://")) ui.post(() -> { if (!updateShowing) showUpdate(j); });
             } catch (Exception ignored) { }
           });
@@ -224,7 +227,7 @@ public class MainActivity extends Activity {
     io.execute(() -> {
       JSONObject upd = null;
       try {
-        JSONObject j = new JSONObject(Api.httpGet(UPDATE_URL));
+        JSONObject j = new JSONObject(Api.httpGet(updateUrl()));
         if (j.getInt("versionCode") > versionCode && j.getString("apkUrl").startsWith("https://")) upd = j;
       } catch (Exception ignored) { }
       final JSONObject u = upd;

@@ -72,7 +72,7 @@ public final class UpdateJob extends JobService {
     try {
       Store s = new Store(c);
       if (!s.updOn()) { if (!quiet) NLog.add(c, "update check skipped: toggle off"); return; }
-      JSONObject j = new JSONObject(Api.httpGet(MainActivity.UPDATE_URL));
+      JSONObject j = new JSONObject(Api.httpGet(MainActivity.updateUrl()));
       int vc = j.getInt("versionCode");
       if (!quiet || vc > installedCode(c)) NLog.add(c, "update check: remote vc=" + vc + " installed=" + installedCode(c) + " notified=" + s.updNotified());
       if (vc > installedCode(c) && vc > s.updNotified() && j.getString("apkUrl").startsWith("https://")) {

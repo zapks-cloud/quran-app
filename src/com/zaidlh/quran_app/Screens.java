@@ -922,7 +922,7 @@ final class Screens {
       a.io.execute(() -> {
         JSONObject found = null;
         try {
-          JSONObject j = new JSONObject(Api.httpGet(MainActivity.UPDATE_URL));
+          JSONObject j = new JSONObject(Api.httpGet(MainActivity.updateUrl()));
           if (j.getInt("versionCode") > a.versionCode && j.getString("apkUrl").startsWith("https://")) found = j;
         } catch (Exception ignored) { }
         final JSONObject u = found;

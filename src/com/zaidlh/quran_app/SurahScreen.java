@@ -1177,7 +1177,8 @@ final class SurahScreen {
         ssb.setSpan(new BackgroundColorSpan(np ? 0x73E9C349 : 0x4DE9C349), st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
       }
       int ms = ssb.length();
-      ssb.append("  ");
+      // the marker sits on a real (non-space) character: a space at a line end is trimmed by the layout and its marker never drew
+      ssb.append("\u06DD ");
       ssb.setSpan(new MarkerSpan(Arabic.toAr(k + 1), PAGE_GOLD), ms, ms + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
     final float fsp = Ui.FONT_SP[a.store.fontLevel()];

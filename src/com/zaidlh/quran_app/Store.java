@@ -63,26 +63,46 @@ final class Store {
     if (!d.equals(p.getString("last_reset", ""))) p.edit().putString("last_reset", d).apply();
   }
 
-  // bookmarks: "s:a,s:a"
+  // bookmarks: "s:a:ts,s:a:ts" (ts = save time in ms; old two-part entries read as ts 0)
   java.util.List<int[]> bookmarks() {
     java.util.List<int[]> out = new java.util.ArrayList<>();
+    for (long[] b : bookmarksFull()) out.add(new int[] {(int) b[0], (int) b[1]});
+    return out;
+  }
+  /** {surah, ayah, savedAtMs}; savedAtMs is 0 for bookmarks saved before dates were recorded. */
+  java.util.List<long[]> bookmarksFull() {
+    java.util.List<long[]> out = new java.util.ArrayList<>();
     for (String x : p.getString("bookmarks", "").split(",")) {
       String[] q = x.split(":");
-      if (q.length == 2) { try { out.add(new int[] {Integer.parseInt(q[0]), Integer.parseInt(q[1])}); } catch (Exception ignored) { } }
+      if (q.length >= 2) {
+        try {
+          out.add(new long[] {Long.parseLong(q[0]), Long.parseLong(q[1]), q.length >= 3 ? Long.parseLong(q[2]) : 0L});
+        } catch (Exception ignored) { }
+      }
     }
     return out;
   }
   boolean isBookmarked(int s, int a) { for (int[] b : bookmarks()) if (b[0] == s && b[1] == a) return true; return false; }
+  private void writeBookmarks(java.util.List<long[]> l) {
+    java.util.Collections.sort(l, (x, y) -> x[0] != y[0] ? Long.compare(x[0], y[0]) : Long.compare(x[1], y[1]));
+    StringBuilder b = new StringBuilder();
+    for (long[] x : l) { if (b.length() > 0) b.append(','); b.append(x[0]).append(':').append(x[1]).append(':').append(x[2]); }
+    p.edit().putString("bookmarks", b.toString()).apply();
+  }
   boolean toggleBookmark(int s, int a) {
-    java.util.List<int[]> l = bookmarks();
+    java.util.List<long[]> l = bookmarksFull();
     boolean had = false;
     for (int i = 0; i < l.size(); i++) if (l.get(i)[0] == s && l.get(i)[1] == a) { l.remove(i); had = true; break; }
-    if (!had) l.add(new int[] {s, a});
-    java.util.Collections.sort(l, (x, y) -> x[0] != y[0] ? x[0] - y[0] : x[1] - y[1]);
-    StringBuilder b = new StringBuilder();
-    for (int[] x : l) { if (b.length() > 0) b.append(','); b.append(x[0]).append(':').append(x[1]); }
-    p.edit().putString("bookmarks", b.toString()).apply();
+    if (!had) l.add(new long[] {s, a, System.currentTimeMillis()});
+    writeBookmarks(l);
     return !had;
+  }
+  /** Re-adds a removed bookmark keeping its original date (undo). */
+  void addBookmark(int s, int a, long ts) {
+    if (isBookmarked(s, a)) return;
+    java.util.List<long[]> l = bookmarksFull();
+    l.add(new long[] {s, a, ts});
+    writeBookmarks(l);
   }
 
   // tasbih: per dhikr counter and goal, plus today's total
@@ -100,6 +120,48 @@ final class Store {
   void setKeepSvc(boolean v) { p.edit().putBoolean("keep_svc", v).apply(); }
   boolean fullAudio() { return p.getBoolean("full_audio", true); }
   void setFullAudio(boolean v) { p.edit().putBoolean("full_audio", v).apply(); }
+
+  // ---- v2.8 surah-page redesign ----
+  /** Ask before swiping across a surah boundary in page mode (default off: swipe crosses directly). */
+  boolean confirmCross() { return p.getBoolean("confirm_cross", false); }
+  void setConfirmCross(boolean v) { p.edit().putBoolean("confirm_cross", v).apply(); }
+  /** Page-mode line spacing: 0 tight, 1 normal, 2 wide. */
+  int lineSpace() { return Math.max(0, Math.min(2, p.getInt("line_space", 1))); }
+  void setLineSpace(int v) { p.edit().putInt("line_space", v).apply(); }
+  /** Page-mode page background: 0 cream, 1 white, 2 dark. */
+  int pageBg() { return Math.max(0, Math.min(2, p.getInt("page_bg", 0))); }
+  void setPageBg(int v) { p.edit().putInt("page_bg", v).apply(); }
+
+  // favorite reciters: "id,id"
+  java.util.Set<String> favReciters() {
+    java.util.Set<String> out = new java.util.LinkedHashSet<>();
+    for (String x : p.getString("fav_reciters", "").split(",")) if (!x.isEmpty()) out.add(x);
+    return out;
+  }
+  boolean toggleFavReciter(String id) {
+    java.util.Set<String> s = favReciters();
+    boolean on = !s.remove(id);
+    if (on) s.add(id);
+    StringBuilder b = new StringBuilder();
+    for (String x : s) { if (b.length() > 0) b.append(','); b.append(x); }
+    p.edit().putString("fav_reciters", b.toString()).apply();
+    return on;
+  }
+  /** Last used reciters, most recent first, at most 3. */
+  java.util.List<String> recentReciters() {
+    java.util.List<String> out = new java.util.ArrayList<>();
+    for (String x : p.getString("recent_reciters", "").split(",")) if (!x.isEmpty()) out.add(x);
+    return out;
+  }
+  void pushRecentReciter(String id) {
+    java.util.List<String> l = recentReciters();
+    l.remove(id);
+    l.add(0, id);
+    while (l.size() > 3) l.remove(l.size() - 1);
+    StringBuilder b = new StringBuilder();
+    for (String x : l) { if (b.length() > 0) b.append(','); b.append(x); }
+    p.edit().putString("recent_reciters", b.toString()).apply();
+  }
   int updMin() { return p.getInt("upd_every_min", 360); }
   void setUpdMin(int m) { p.edit().putInt("upd_every_min", m).apply(); }
   int updNotified() { return p.getInt("upd_notified_vc", 0); }

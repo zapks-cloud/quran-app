@@ -1,6 +1,6 @@
 {
-  "versionCode": 43,
-  "versionName": "2.7.13",
+  "versionCode": 44,
+  "versionName": "2.7.14",
   "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.7.13/quran-app-2.7.13.apk",
   "sha256": "b02d801dbb9bd5cdc48d98198cf2cbe48e3dda1003c66444892dbe8bdb4202db",
   "notes": "إصلاح اختفاء أرقام بعض الآيات في وضع الصفحة: كان الرقم يُحذف إذا وقع في نهاية السطر، وأصبح الآن مرتبطا بعلامة نهاية الآية فيظهر دائما.",

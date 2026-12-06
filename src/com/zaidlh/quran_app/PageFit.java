@@ -71,7 +71,6 @@ final class PageFit {
       .setAlignment(Layout.Alignment.ALIGN_NORMAL)
       .setLineSpacing(0f, mult)
       .setIncludePad(false);
-    if (android.os.Build.VERSION.SDK_INT >= 26) b.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD);
     return b.build();
   }
 

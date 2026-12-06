@@ -746,7 +746,7 @@ public class MainActivity extends Activity {
       c.setGravity(Gravity.CENTER);
       c.setPadding(Ui.dp(18), 0, Ui.dp(18), 0);
       c.setClickable(true);
-      c.setOnClickListener(v -> { if (filter != k) setFilter(k); });
+      c.setOnClickListener(v -> { if (k == 4) { openBookmarks(); return; } if (filter != k) setFilter(k); });
       Ui.press(c);
       chipViews.add(c);
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, Ui.dp(44));
@@ -1123,6 +1123,30 @@ public class MainActivity extends Activity {
     set(surah.root);
     bars(Ui.barSolid());
     if (z) surah.setZen(true);
+    surah.showEnterBanner();
+  }
+
+  // ---------- standalone bookmarks screen ----------
+  View bmView;
+
+  void openBookmarks() {
+    if (bmView != null) return;
+    hideKeyboard();
+    bmView = Bookmarks.build(this, this::closeBookmarks, (sn, ay) -> {
+      closeBookmarks();
+      if (surah != null && surah.n == sn) surah.jumpToAyah(ay);
+      else { openSurah(sn, ay); if (surah != null) surah.flashCur(); }
+    });
+    host.addView(bmView, new FrameLayout.LayoutParams(-1, -1));
+    bmView.setAlpha(0f);
+    bmView.animate().alpha(1f).setDuration(160).start();
+  }
+
+  void closeBookmarks() {
+    if (bmView == null) return;
+    final View v = bmView;
+    bmView = null;
+    v.animate().alpha(0f).setDuration(140).withEndAction(() -> host.removeView(v)).start();
   }
 
   void closeSurah() {
@@ -1131,6 +1155,7 @@ public class MainActivity extends Activity {
   }
 
   @Override public void onBackPressed() {
+    if (bmView != null) { closeBookmarks(); return; }
     if (surah != null) { if (surah.zen) surah.setZen(false); else if (!surah.closeSheet()) closeSurah(); }
     else if (tab == 1 && Screens.back(this)) { }
     else if (tab == 2 && Screens.settingsBack(this)) { }

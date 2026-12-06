@@ -494,6 +494,9 @@ final class Screens {
     sDiv(a, g2);
     g2.addView(sRow(a, R.drawable.ic_sun, "إبقاء الشاشة مضيئة", "أثناء القراءة والتلاوة",
         sToggle(a, a.store.keepScreen(), c -> a.store.setKeepScreen(c), "إبقاء الشاشة مضيئة"), null));
+    sDiv(a, g2);
+    g2.addView(sRow(a, R.drawable.ic_book, "تأكيد الانتقال بين السور", "اسأل قبل تجاوز حدود السورة في وضع الصفحات",
+        sToggle(a, a.store.confirmCross(), c -> a.store.setConfirmCross(c), "تأكيد الانتقال بين السور"), null));
 
     // 3. tafsir
     LinearLayout g3 = sGroup(a, col, "التفسير");

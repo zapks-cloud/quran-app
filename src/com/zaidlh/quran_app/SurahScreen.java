@@ -34,7 +34,7 @@ final class SurahScreen {
   final LinearLayout root;
   ListView list;
   TextView status, reciterTx, errorView, miniStatus;
-  TextView hdrTitle, hdrNo, hdrType, hdrCount, fullTitle;
+  TextView hdrTitle, hdrSub, fullTitle;
   FrameLayout repeatB, speedB, sleepB, dlB;
   TextView dlProg;
   LinearLayout reciterBtn;
@@ -51,8 +51,16 @@ final class SurahScreen {
   FrameLayout body;
   LinearLayout player, fullBox, miniRow, info, headBar;
   PagePager pager;
-  FrameLayout backFab, zenFab;
-  boolean zen;
+  FrameLayout backFab;
+  FrameLayout comfortB, aaB, bmBtn;
+  TextView speedBadge, sleepBadge, repeatBadge;
+  LinearLayout segBox;
+  TextView pageLine;
+  LinearLayout snack;
+  TextView snackTx, snackAct;
+  Runnable snackHide, snackActRun;
+  boolean zen, headerHidden;
+  int lastOb = -1;
   int fitVh; // page fit height, fixed once measured so the overlays toggle never reflows the text
   int oldSysUi = -1, lastPad, oldStatusBar = -1, oldNavBar = -1;
   ProgressBar statusSpin;
@@ -75,7 +83,8 @@ final class SurahScreen {
   // v2.2 player extras
   int repeatMode, repeatDone, sleepMin;
   float speed = 1f;
-  Runnable sleepRun;
+  Runnable sleepRun, sleepTick;
+  long sleepEndAt;
   boolean autoRetried;
   Object netCb;
 
@@ -161,47 +170,69 @@ final class SurahScreen {
     back.setOnClickListener(v -> a.closeSurah());
     LinearLayout.LayoutParams bkl = new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40));
     bkl.setMarginStart(Ui.dp(8));   // back button sits at the far left edge of the bar
-    TextView title = Ui.tv(a, "سورة " + Surahs.NAMES[n - 1], 21, Ui.onBar(), true);
-    hdrTitle = title;
-    title.setGravity(Gravity.CENTER);
-    hr.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    FrameLayout bmBtn = Ui.roundButton(a, R.drawable.ic_bookmark, Ui.onBar(), Ui.withAlpha(Ui.WHITE, 0.14f), 40, 20);
+    // title column: surah name over one merged sub-line (type, ayah count, surah number)
+    LinearLayout tcol = new LinearLayout(a);
+    tcol.setOrientation(LinearLayout.VERTICAL);
+    tcol.setGravity(Gravity.CENTER);
+    hdrTitle = Ui.tv(a, "سورة " + Surahs.NAMES[n - 1], 21, Ui.onBar(), true);
+    hdrTitle.setGravity(Gravity.CENTER);
+    hdrTitle.setMaxLines(1);
+    tcol.addView(hdrTitle);
+    hdrSub = Ui.ui(a, subLine(n), 13, Ui.onBarSub(), false);
+    hdrSub.setGravity(Gravity.CENTER);
+    hdrSub.setMaxLines(1);
+    tcol.addView(hdrSub);
+    hr.addView(tcol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    bmBtn = Ui.roundButton(a, R.drawable.ic_bookmark, Ui.onBar(), Ui.withAlpha(Ui.WHITE, 0.14f), 40, 20);
     bmBtn.setContentDescription("العلامات المرجعية");
-    bmBtn.setOnClickListener(v -> bookmarksDialog());
+    bmBtn.setOnClickListener(v -> a.openBookmarks());
     LinearLayout.LayoutParams bml = new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40));
     bml.setMarginEnd(Ui.dp(8));
     hr.addView(bmBtn, bml);
-    TextView jump = Ui.ui(a, "انتقال", 12, Ui.onBar(), true);
+    // go-to: icon + name, opens the tabbed jump sheet
+    LinearLayout jump = new LinearLayout(a);
     jump.setGravity(Gravity.CENTER);
     jump.setBackground(Ui.rect(Ui.withAlpha(Ui.WHITE, 0.14f), 18, 0, 0));
     jump.setPadding(Ui.dp(10), 0, Ui.dp(10), 0);
-    jump.setMinWidth(Ui.dp(60));
+    jump.addView(Ui.icon(a, R.drawable.ic_goto, 14, Ui.onBar()), new LinearLayout.LayoutParams(Ui.dp(14), Ui.dp(14)));
+    TextView jumpTx = Ui.ui(a, "اذهب إلى", 12, Ui.onBar(), true);
+    jumpTx.setPadding(Ui.dp(5), 0, 0, 0);
+    jump.addView(jumpTx);
     jump.setClickable(true);
-    jump.setContentDescription("انتقال إلى آية");
-    jump.setOnClickListener(v -> jumpDialog());
+    jump.setContentDescription("اذهب إلى آية أو صفحة أو جزء");
+    jump.setOnClickListener(v -> jumpSheet());
     Ui.press(jump);
     hr.addView(jump, new LinearLayout.LayoutParams(-2, Ui.dp(34)));
     hr.addView(back, bkl);
     head.addView(hr);
+    // second row: comfortable-reading and reading-settings icons + the page/ayah segmented switch
     info = new LinearLayout(a);
     info.setGravity(Gravity.CENTER);
-    int pf = Ui.withAlpha(Ui.WHITE, 0.12f);
-    TextView p1 = Ui.pill(a, "سورة رقم " + Arabic.toAr(n), Ui.onBar(), pf);
-    TextView p2 = Ui.pill(a, Surahs.MAKKI[n - 1] ? "مكية" : "مدنية", Ui.ON_GOLD, Ui.GOLD);
-    TextView p3 = Ui.pill(a, Arabic.ayahCount(Surahs.AYAHS[n - 1]), Ui.onBar(), pf);
-    LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-2, -2);
-    pl.setMargins(Ui.dp(4), 0, Ui.dp(4), 0);
-    info.addView(p1, pl);
-    info.addView(p2, pl);
-    info.addView(p3, pl);
-    hdrNo = p1; hdrType = p2; hdrCount = p3;
+    comfortB = Ui.roundButton(a, R.drawable.ic_eye, Ui.onBar(), Ui.withAlpha(Ui.WHITE, 0.12f), 34, 17);
+    comfortB.setContentDescription("قراءة مريحة: إخفاء الترويسة والمشغّل");
+    comfortB.setOnClickListener(v -> setZen(true));
+    LinearLayout.LayoutParams cfl = new LinearLayout.LayoutParams(Ui.dp(34), Ui.dp(34));
+    cfl.setMargins(Ui.dp(4), Ui.dp(2), Ui.dp(4), 0);
+    info.addView(comfortB, cfl);
+    aaB = Ui.roundButton(a, 0, Ui.onBar(), Ui.withAlpha(Ui.WHITE, 0.12f), 34, 17);
+    aaB.removeAllViews();
+    TextView aaTx = Ui.ui(a, "Aa", 14, Ui.onBar(), true);
+    aaTx.setGravity(Gravity.CENTER);
+    aaB.addView(aaTx, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+    aaB.setContentDescription("إعدادات القراءة");
+    aaB.setOnClickListener(v -> readSheet());
+    info.addView(aaB, cfl);
+    segBox = new LinearLayout(a);
+    segBox.setBackground(Ui.rect(Ui.withAlpha(Ui.WHITE, 0.10f), 17, 0, 0));
+    segBox.setPadding(Ui.dp(2), Ui.dp(2), Ui.dp(2), Ui.dp(2));
+    LinearLayout.LayoutParams sgl = new LinearLayout.LayoutParams(-2, Ui.dp(34));
+    sgl.setMargins(Ui.dp(6), Ui.dp(2), Ui.dp(6), 0);
+    info.addView(segBox, sgl);
     head.addView(info);
-    head.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> placeZenFab());
-    root.addView(head);
-
     body = new FrameLayout(a);
     body.setBackgroundColor(Ui.bg());
     root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
+    body.addView(headBar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
     list = Ui.quiet(new ListView(a));
     list.setDivider(null);
@@ -213,7 +244,15 @@ final class SurahScreen {
       public void onScrollStateChanged(android.widget.AbsListView v, int st) {
         if (st == SCROLL_STATE_TOUCH_SCROLL) userScrollAt = System.currentTimeMillis();
       }
-      public void onScroll(android.widget.AbsListView v, int f, int c, int t) { }
+      public void onScroll(android.widget.AbsListView v, int f, int c, int t) {
+        View ch = v.getChildAt(0);
+        int top = ch != null ? ch.getTop() : 0;
+        if (scrLastF < 0) { scrLastF = f; scrLastTop = top; return; }
+        int dy = (f - scrLastF) * Ui.dp(48) + (scrLastTop - top);
+        scrLastF = f;
+        scrLastTop = top;
+        scrollDir(dy);
+      }
     });
     footer = new View(a);
     footer.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, Ui.dp(160)));
@@ -235,7 +274,7 @@ final class SurahScreen {
       public void cross(boolean forward) { crossSurah(forward); }
       public void peek(int dir) { peekInfo(dir); }
     });
-    pager.setBackgroundColor(0xFFF6EDDA);
+    pager.setBackgroundColor(pageBgColor());
     pager.setVisibility(View.GONE);
     body.addView(pager, new FrameLayout.LayoutParams(-1, -1));
 
@@ -283,15 +322,13 @@ final class SurahScreen {
     bfl.bottomMargin = Ui.dp(180);
     body.addView(backFab, bfl);
 
-    // small gold button: shows/hides the floating elements (header, player). In page mode it is
-    // the only tap that toggles them; tapping the page itself does nothing.
-    zenFab = Ui.roundButton(a, R.drawable.ic_eye, Ui.ON_GOLD, Ui.withAlpha(Ui.GOLD, 0.92f), 40, 20);
-    zenFab.setContentDescription("إظهار أو إخفاء العناصر");
-    zenFab.setVisibility(View.GONE);
-    zenFab.setOnClickListener(v -> setZen(!zen));
-    FrameLayout.LayoutParams zfl = new FrameLayout.LayoutParams(Ui.dp(40), Ui.dp(40), Gravity.BOTTOM | Gravity.END);
-    zfl.setMarginEnd(Ui.dp(14));
-    body.addView(zenFab, zfl);
+    // permanent bottom line in page mode: "الصفحة X · الجزء Y" over the player
+    pageLine = Ui.ui(a, "", 12, 0xFF8A6D1F, false);
+    pageLine.setGravity(Gravity.CENTER);
+    pageLine.setVisibility(View.GONE);
+    FrameLayout.LayoutParams pll = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+    pll.bottomMargin = Ui.dp(100);
+    body.addView(pageLine, pll);
     PageFit.warm(a.store);
 
     int soft = Ui.withAlpha(Ui.WHITE, 0.14f);
@@ -321,10 +358,10 @@ final class SurahScreen {
     fullBox.setOrientation(LinearLayout.VERTICAL);
     LinearLayout top = new LinearLayout(a);
     top.setGravity(Gravity.CENTER_VERTICAL);
-    LinearLayout tcol = new LinearLayout(a);
-    tcol.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout ptcol = new LinearLayout(a);
+    ptcol.setOrientation(LinearLayout.VERTICAL);
     fullTitle = Ui.tv(a, "سورة " + Surahs.NAMES[n - 1], 15, Ui.onBar(), true);
-    tcol.addView(fullTitle);
+    ptcol.addView(fullTitle);
     LinearLayout srow = new LinearLayout(a);
     srow.setGravity(Gravity.CENTER_VERTICAL);
     status = Ui.ui(a, "", 12, Ui.onBarSub(), false);
@@ -336,8 +373,8 @@ final class SurahScreen {
     LinearLayout.LayoutParams ssl = new LinearLayout.LayoutParams(Ui.dp(16), Ui.dp(16));
     ssl.setMarginStart(Ui.dp(8));
     srow.addView(statusSpin, ssl);
-    tcol.addView(srow);
-    top.addView(tcol, new LinearLayout.LayoutParams(0, -2, 1f));
+    ptcol.addView(srow);
+    top.addView(ptcol, new LinearLayout.LayoutParams(0, -2, 1f));
     FrameLayout fold = Ui.roundButton(a, R.drawable.ic_down, Ui.onBar(), soft, 36, 18);
     fold.setContentDescription("طيّ");
     fold.setOnClickListener(v -> setCollapsed(true));
@@ -364,40 +401,43 @@ final class SurahScreen {
     rl0.topMargin = Ui.dp(6);
     fullBox.addView(reciterBtn, rl0);
 
-    // 2) icon-only extras: repeat, speed, sleep timer
+    // 2) extras with an 11sp label under each button and a value badge on the active ones
     LinearLayout rowx = new LinearLayout(a);
     rowx.setGravity(Gravity.CENTER);
     repeatB = extraIcon(R.drawable.ic_repeat, "التكرار");
     speedB = extraIcon(R.drawable.ic_speed, "السرعة");
     sleepB = extraIcon(R.drawable.ic_moon, "مؤقت النوم");
     dlB = extraIcon(R.drawable.ic_download, "تحميل السورة للاستماع بلا إنترنت");
+    repeatBadge = badgeOn(repeatB);
+    speedBadge = badgeOn(speedB);
+    sleepBadge = badgeOn(sleepB);
     dlB.setOnClickListener(v -> toggleDownload());
     repeatB.setOnClickListener(v -> {
       repeatMode = (repeatMode + 1) % 4;
       repeatDone = 0;
       String[] rtx = {"التكرار: إيقاف", "التكرار: مرة", "التكرار: ٣ مرات", "التكرار: مستمر"};
-      Ui.toast(a, rtx[repeatMode]);
+      snack(rtx[repeatMode]);
       updateBar();
     });
-    speedB.setOnClickListener(v -> speedDialog());
-    sleepB.setOnClickListener(v -> sleepDialog());
-    LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40));
+    speedB.setOnClickListener(v -> speedSheet());
+    sleepB.setOnClickListener(v -> sleepSheet());
+    LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(-2, -2);
     xl.setMargins(Ui.dp(10), 0, Ui.dp(10), 0);
-    rowx.addView(repeatB, xl);
-    rowx.addView(speedB, xl);
-    rowx.addView(sleepB, xl);
-    rowx.addView(dlB, xl);
-    LinearLayout.LayoutParams rxl = new LinearLayout.LayoutParams(-1, Ui.dp(40));
+    rowx.addView(extraCol(repeatB, "تكرار"), xl);
+    rowx.addView(extraCol(speedB, "السرعة"), xl);
+    rowx.addView(extraCol(sleepB, "مؤقت"), xl);
+    rowx.addView(extraCol(dlB, "تحميل"), xl);
+    LinearLayout.LayoutParams rxl = new LinearLayout.LayoutParams(-1, -2);
     rxl.topMargin = Ui.dp(6);
     fullBox.addView(rowx, rxl);
 
-    // 3) previous / play the whole surah / next
+    // 3) previous / play the whole surah / next (RTL order: previous on the right, next on the left)
     LinearLayout row = new LinearLayout(a);
     row.setGravity(Gravity.CENTER);
-    // media-style order: previous on the left (|<), next on the right (>|), as the icons read
-    row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
     prevB = Ui.roundButton(a, R.drawable.ic_prev, Ui.onBar(), soft, 42, 22);
     nextB = Ui.roundButton(a, R.drawable.ic_next, Ui.onBar(), soft, 42, 22);
+    prevB.getChildAt(0).setScaleX(-1f);
+    nextB.getChildAt(0).setScaleX(-1f);
     prevB.setContentDescription("السورة السابقة");
     nextB.setContentDescription("السورة التالية");
     playCircle = Ui.roundButton(a, R.drawable.ic_play, Ui.ON_PRIMARY, Ui.PRIMARY, 54, 28);
@@ -429,6 +469,35 @@ final class SurahScreen {
     return f;
   }
 
+  /** Small gold value badge pinned to the top corner of an extra button; hidden until the option is active. */
+  TextView badgeOn(FrameLayout btn) {
+    TextView bd = Ui.ui(a, "", 9, Ui.ON_GOLD, true);
+    bd.setBackground(Ui.rect(Ui.GOLD, 8, 0, 0));
+    bd.setPadding(Ui.dp(4), 0, Ui.dp(4), 0);
+    bd.setMinWidth(Ui.dp(15));
+    bd.setGravity(Gravity.CENTER);
+    bd.setVisibility(View.GONE);
+    btn.addView(bd, new FrameLayout.LayoutParams(-2, Ui.dp(15), Gravity.TOP | Gravity.START));
+    return bd;
+  }
+
+  /** An extra button with its 11sp caption underneath. */
+  LinearLayout extraCol(FrameLayout btn, String label) {
+    LinearLayout col = new LinearLayout(a);
+    col.setOrientation(LinearLayout.VERTICAL);
+    col.setGravity(Gravity.CENTER_HORIZONTAL);
+    col.addView(btn, new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40)));
+    TextView lb = Ui.ui(a, label, 11, Ui.onBarSub(), false);
+    lb.setGravity(Gravity.CENTER);
+    col.addView(lb);
+    return col;
+  }
+
+  /** "×١٫٢٥" style speed value, digits per the app setting. */
+  String fmtSpeed(float v) {
+    return "×" + Screens.arDigits(String.format(java.util.Locale.US, "%g", v));
+  }
+
   /** The download button mirrors the state of this surah's audio for the selected reciter. */
   void renderDl() {
     if (dlB == null) return;
@@ -451,7 +520,7 @@ final class SurahScreen {
     final Reciters.R rc = Reciters.get(a, a.store.reciter());
     if (AudioDl.isActive(rc.id, n)) {
       AudioDl.cancel(rc.id, n);
-      Ui.toast(a, "أُلغي التحميل");
+      snack("أُلغي التحميل");
       renderDl();
       return;
     }
@@ -460,7 +529,7 @@ final class SurahScreen {
       Ui.confirm(a, "حذف التحميل", "يُحذف صوت سورة " + Surahs.NAMES[n - 1] + " (" + sz + ") من الجهاز. يبقى الاستماع عبر الإنترنت متاحاً.", "حذف", () -> {
         AudioDl.delete(a, rc.id, n);
         renderDl();
-        Ui.toast(a, "حُذف التحميل");
+        snack("حُذف التحميل");
       });
       return;
     }
@@ -647,7 +716,14 @@ final class SurahScreen {
     ViewGroup.LayoutParams lp = footer.getLayoutParams();
     if (lp.height != pad) { lp.height = pad; footer.setLayoutParams(lp); list.requestLayout(); }
     lastPad = pad;
-    placeZenFab();
+    int tp = pageOn() ? 0 : fixedTop();
+    if (list.getPaddingTop() != tp) { list.setPadding(0, tp, 0, 0); list.requestLayout(); }
+    int ob = zen || player.getVisibility() != View.VISIBLE ? 0 : player.getHeight();
+    if (ob != lastOb) {
+      lastOb = ob;
+      if (pageOn() && pager != null && pager.getVisibility() == View.VISIBLE) pager.requestLayout();
+    }
+    placePageLine();
     if (backFab != null) {
       FrameLayout.LayoutParams fl = (FrameLayout.LayoutParams) backFab.getLayoutParams();
       int bm = zen ? Ui.dp(24) : pad;
@@ -669,9 +745,7 @@ final class SurahScreen {
     if (m < 1 || m > 114) return;
     String nm = "سورة " + Surahs.NAMES[m - 1];
     hdrTitle.setText(nm);
-    hdrNo.setText("سورة رقم " + Arabic.toAr(m));
-    hdrType.setText(Surahs.MAKKI[m - 1] ? "مكية" : "مدنية");
-    hdrCount.setText(Arabic.ayahCount(Surahs.AYAHS[m - 1]));
+    hdrSub.setText(subLine(m));
     miniStatus.setText(nm);
     fullTitle.setText(nm);
   }
@@ -686,6 +760,7 @@ final class SurahScreen {
     }
     final int fm = m, fay = ay;
     final boolean wasPlaying = playing;
+    if (!a.store.confirmCross()) { a.openSurahSilent(fm, fay, wasPlaying); return; }
     String nm = Surahs.NAMES[m - 1];
     String msg = wasPlaying
         ? "ستنتقل إلى سورة " + nm + ".\nسيتوقف الصوت الحالي، وتبدأ تلاوة السورة التالية."
@@ -695,10 +770,53 @@ final class SurahScreen {
         () -> { if (pager != null) pager.snapBack(); });
   }
 
+  /** Small non-blocking banner shown for two seconds after swiping into a new surah, with a light tick. */
+  void showEnterBanner() {
+    if (destroyed || body == null) return;
+    TextView b = Ui.ui(a, "بداية سورة " + Surahs.NAMES[n - 1], 13, Ui.onBar(), true);
+    b.setBackground(Ui.rect(Ui.withAlpha(Ui.EMERALD, 0.92f), 18, Ui.withAlpha(Ui.GOLD_LINE, 0.5f), 1f));
+    b.setPadding(Ui.dp(16), 0, Ui.dp(16), 0);
+    FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, Ui.dp(36), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+    bl.topMargin = fixedTop() + Ui.dp(6);
+    b.setElevation(Ui.dp(10));
+    body.addView(b, bl);
+    try { root.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); } catch (Exception ignored) { }
+    b.setAlpha(0f);
+    b.animate().alpha(1f).setDuration(160).start();
+    a.ui.postDelayed(() -> b.animate().alpha(0f).setDuration(300).withEndAction(() -> body.removeView(b)).start(), 2000);
+  }
+
   void updateBackFab() {
     if (backFab == null || pager == null) return;
     boolean show = pageOn() && pager.getVisibility() == View.VISIBLE && pager.page() != curPageIndex();
     backFab.setVisibility(show ? View.VISIBLE : View.GONE);
+    paintBm();
+  }
+
+  /** Bookmark header button: filled gold when the current ayah (list) or any ayah on the visible page (page mode) is bookmarked. */
+  void paintBm() {
+    if (bmBtn == null) return;
+    boolean on = false;
+    if (ayahs != null) {
+      if (pageOn() && pager != null && Mushaf.starts != null) {
+        int pg = Mushaf.firstPage(n) + pager.page();
+        int g0 = Mushaf.globalAyah(n, 1);
+        int next = pg < 604 ? Mushaf.starts[pg] : 6237;
+        int g1 = Mushaf.globalAyah(n, Surahs.AYAHS[n - 1]);
+        int lo = Math.max(g0, Mushaf.starts[pg - 1]), hi = Math.min(g1, next - 1);
+        for (int[] b : a.store.bookmarks()) {
+          if (b[0] == n) {
+            int g = Mushaf.globalAyah(b[0], b[1]);
+            if (g >= lo && g <= hi) { on = true; break; }
+          }
+        }
+      } else {
+        on = a.store.isBookmarked(n, cur + 1);
+      }
+    }
+    bmBtn.removeAllViews();
+    bmBtn.addView(Ui.icon(a, on ? R.drawable.ic_bookmark_on : R.drawable.ic_bookmark, 20, on ? Ui.GOLD : Ui.onBar()),
+      new FrameLayout.LayoutParams(Ui.dp(20), Ui.dp(20), Gravity.CENTER));
   }
 
   /** Shows the pager in page mode, the ayah list otherwise. In page mode the header floats
@@ -706,48 +824,81 @@ final class SurahScreen {
   void applyMode() {
     if (pager == null || list == null) return;
     if (pageOn()) {
-      if (headBar != null && headBar.getParent() == root) {
-        root.removeView(headBar);
-        body.addView(headBar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
-        headBar.setBackgroundColor(Ui.barSolid());
-      }
       pager.setPadding(0, 0, 0, 0);
       list.setVisibility(View.GONE);
       pager.setVisibility(View.VISIBLE);
       pager.setPage(curPageIndex(), false);
     } else {
-      if (headBar != null && headBar.getParent() == body) {
-        body.removeView(headBar);
-        root.addView(headBar, 0);
-        headBar.setBackgroundColor(Ui.barSolid());
-      }
       pager.setVisibility(View.GONE);
       list.setVisibility(View.VISIBLE);
     }
-    placeZenFab();
+    if (headBar != null) headBar.bringToFront();
+    updateListPad();
+    placePageLine();
     updateBackFab();
   }
 
-  /** Positions and shows the show/hide button: bottom-left, just above the collapsed player when
-   *  the overlays are on, near the bottom edge when they are hidden; only in page mode. */
-  void placeZenFab() {
-    if (zenFab == null) return;
-    boolean show = pageOn() && pager != null && pager.getVisibility() == View.VISIBLE && sheet == null;
-    zenFab.setVisibility(show ? View.VISIBLE : View.GONE);
-    FrameLayout.LayoutParams fl = (FrameLayout.LayoutParams) zenFab.getLayoutParams();
-    fl.gravity = Gravity.BOTTOM | Gravity.END;
-    // sits above the player at its real height (collapsed or expanded), never behind it
-    int ph = player != null && player.getHeight() > 0 ? player.getHeight() : fixedBottom();
-    int bm = zen ? Ui.dp(24) : ph + Ui.dp(8);
-    if (fl.bottomMargin != bm) { fl.bottomMargin = bm; zenFab.setLayoutParams(fl); }
-    zenFab.setElevation(Ui.dp(16));
-    ((android.widget.ImageView) zenFab.getChildAt(0)).setImageResource(zen ? R.drawable.ic_eye_off : R.drawable.ic_eye);
+  /** Keeps the permanent page/juz line above the player at its current height; page mode only. */
+  void placePageLine() {
+    if (pageLine == null || pager == null) return;
+    boolean show = pageOn() && pager.getVisibility() == View.VISIBLE && sheet == null && !zen;
+    pageLine.setVisibility(show ? View.VISIBLE : View.GONE);
+    if (!show) return;
+    FrameLayout.LayoutParams fl = (FrameLayout.LayoutParams) pageLine.getLayoutParams();
+    int ph = player != null && player.getVisibility() == View.VISIBLE && player.getHeight() > 0 ? player.getHeight() : fixedBottom();
+    int bm = ph + Ui.dp(6);
+    if (fl.bottomMargin != bm) { fl.bottomMargin = bm; pageLine.setLayoutParams(fl); }
+    pageLine.setTextColor(pageGold());
+    pageLine.setText("الصفحة " + Arabic.toAr(Mushaf.firstPage(n) + pager.page()) + " · الجزء " + Arabic.toAr(Mushaf.juzOf(n, Math.max(1, Mushaf.firstOnPage(n, Mushaf.firstPage(n) + pager.page())))));
+  }
+
+  /** One merged sub-line under the surah name: type, ayah count and surah number. */
+  String subLine(int m) {
+    return (Surahs.MAKKI[m - 1] ? "مكية" : "مدنية") + " · " + Arabic.ayahCount(Surahs.AYAHS[m - 1]) + " · رقم " + Arabic.toAr(m);
+  }
+
+  /** Page color scheme for the page-mode background preference: 0 cream, 1 white, 2 dark. */
+  int pageBgColor() { int t = a.store.pageBg(); return t == 1 ? 0xFFFFFFFF : t == 2 ? 0xFF17120E : 0xFFF6EDDA; }
+  int pageTextColor() { return a.store.pageBg() == 2 ? 0xFFEDE3D0 : 0xFF2B2118; }
+  int pageGold() { return a.store.pageBg() == 2 ? 0xFFD4AF37 : 0xFF8A6D1F; }
+
+  /** The two-option page/ayah segmented switch in the header: active is gold with dark text. */
+  void paintSeg() {
+    if (segBox == null) return;
+    segBox.removeAllViews();
+    final String[] opts = {"الصفحة", "الآيات"};
+    final boolean on = pageOn();
+    for (int i = 0; i < 2; i++) {
+      final int k = i;
+      boolean sel = (k == 0) == on;
+      TextView c = Ui.ui(a, opts[i], 12, sel ? Ui.ON_GOLD : Ui.onBarSub(), sel);
+      c.setGravity(Gravity.CENTER);
+      c.setSingleLine(true);
+      if (sel) c.setBackground(Ui.rect(Ui.GOLD, 15, 0, 0));
+      c.setClickable(true);
+      c.setContentDescription(opts[i]);
+      c.setOnClickListener(v -> {
+        boolean want = k == 0;
+        if (want == a.store.pageMode()) return;
+        a.store.setPageMode(want);
+        paintSeg();
+        if (adapter != null) adapter.notifyDataSetChanged();
+        applyMode();
+        (pageOn() && pager != null ? pager : list).post(() -> scrollToCur(false));
+      });
+      Ui.press(c);
+      segBox.addView(c, new LinearLayout.LayoutParams(Ui.dp(58), Ui.dp(30)));
+    }
   }
 
   /** Full-screen reading: a tap on the page hides (or brings back) the header, player and system bars. */
   void setZen(boolean z) {
     if (zen == z) return;
     zen = z;
+    headerHidden = false;
+    headBar.animate().cancel();
+    headBar.setTranslationY(0f);
+    headBar.setAlpha(1f);
     headBar.setVisibility(z ? View.GONE : View.VISIBLE);
     player.setVisibility(z ? View.GONE : View.VISIBLE);
     View d = a.getWindow().getDecorView();
@@ -760,7 +911,36 @@ final class SurahScreen {
     if (pager != null && pageOn()) pager.requestLayout();
     updateListPad();
     updateBackFab();
-    placeZenFab();
+    placePageLine();
+  }
+
+  /** Chrome-style header: slides away when the reader scrolls down, returns on scroll up or a tap. */
+  void hideHeader() {
+    if (headerHidden || zen || sheet != null || headBar == null) return;
+    headerHidden = true;
+    headBar.animate().cancel();
+    headBar.animate().translationY(-headBar.getHeight()).alpha(0f).setDuration(180)
+      .withEndAction(() -> { if (headerHidden && !zen && headBar != null) headBar.setVisibility(View.GONE); }).start();
+  }
+
+  void showHeader() {
+    if (!headerHidden || headBar == null) return;
+    headerHidden = false;
+    if (zen) return;
+    headBar.animate().cancel();
+    headBar.setVisibility(View.VISIBLE);
+    headBar.animate().translationY(0f).alpha(1f).setDuration(180).start();
+  }
+
+  int scrAcc, scrLastF = -1, scrLastTop;
+
+  /** Accumulates scroll deltas; past a threshold in one direction the header hides or returns. */
+  void scrollDir(int dy) {
+    if (zen || sheet != null || ayahs == null) { scrAcc = 0; return; }
+    if (dy > 0 != scrAcc > 0) scrAcc = 0;
+    scrAcc += dy;
+    if (scrAcc > Ui.dp(56)) { hideHeader(); scrAcc = 0; }
+    else if (scrAcc < -Ui.dp(40)) { showHeader(); scrAcc = 0; }
   }
 
   /** Notifies both the list adapter and the pager that the rows/pages changed (highlight moved, text updated). */
@@ -789,6 +969,22 @@ final class SurahScreen {
     paintExtra(repeatB, repeatMode != 0);
     paintExtra(speedB, Math.abs(speed - 1f) > 0.01f);
     paintExtra(sleepB, sleepMin != 0);
+    if (speedBadge != null) {
+      boolean sp = Math.abs(speed - 1f) > 0.01f;
+      speedBadge.setVisibility(sp ? View.VISIBLE : View.GONE);
+      if (sp) speedBadge.setText(fmtSpeed(speed));
+    }
+    if (repeatBadge != null) {
+      repeatBadge.setVisibility(repeatMode != 0 ? View.VISIBLE : View.GONE);
+      if (repeatMode == 1) repeatBadge.setText("×١");
+      else if (repeatMode == 2) repeatBadge.setText("×٣");
+      else if (repeatMode == 3) repeatBadge.setText("∞");
+    }
+    if (sleepBadge != null) {
+      sleepBadge.setVisibility(sleepMin != 0 ? View.VISIBLE : View.GONE);
+      if (sleepMin > 0) sleepBadge.setText(Arabic.toAr((int) Math.max(1, Math.round((sleepEndAt - System.currentTimeMillis()) / 60000.0))) + " د");
+      else if (sleepMin == -1) sleepBadge.setText("نهاية");
+    }
     boolean busy = busyAudio() && !singleOnly;
     final int bc = singleOnly ? holdCur : cur;
     statusSpin.setVisibility(busy ? View.VISIBLE : View.GONE);
@@ -799,7 +995,10 @@ final class SurahScreen {
     nextB.setEnabled(!nOff);
     nextB.setAlpha(nOff ? 0.4f : 1f);
     kick();
-    if (ayahs != null) status.setText("الآية " + Arabic.toAr(bc + 1) + " من " + Arabic.toAr(ayahs.length) + (est && full ? " · تقريبي" : ""));
+    if (ayahs != null) {
+      status.setText("الآية " + Arabic.toAr(bc + 1) + " من " + Arabic.toAr(ayahs.length) + (est && full ? " · تقريبي" : ""));
+      miniStatus.setText("سورة " + Surahs.NAMES[n - 1] + " · الآية " + Arabic.toAr(bc + 1));
+    }
     if (adapter != null) rowsChanged();
     int pi = playing ? playingIdx : -1;
     if (pi != lastPlay) {
@@ -932,7 +1131,7 @@ final class SurahScreen {
     bk.addView(Ui.icon(a, bm ? R.drawable.ic_bookmark_on : R.drawable.ic_bookmark, 22, bm ? Ui.GOLD : Ui.sub()), new FrameLayout.LayoutParams(Ui.dp(22), Ui.dp(22), Gravity.CENTER));
     bk.setClickable(true);
     bk.setContentDescription(bm ? "إزالة العلامة" : "حفظ علامة");
-    bk.setOnClickListener(v -> { boolean on = a.store.toggleBookmark(n, kk + 1); Ui.toast(a, on ? "تم حفظ العلامة" : "تمت إزالة العلامة"); rowsChanged(); });
+    bk.setOnClickListener(v -> toggleBm(kk + 1));
     Ui.press(bk);
     LinearLayout.LayoutParams bkl = new LinearLayout.LayoutParams(Ui.dp(44), Ui.dp(44));
     bkl.setMarginStart(Ui.dp(4));
@@ -976,8 +1175,8 @@ final class SurahScreen {
         c.addView(it);
       }
     }
-    c.setOnClickListener(x -> { cur = kk; save(); updateBar(); });
-    c.setOnLongClickListener(x -> { ayahMenu(kk); return true; });
+    c.setOnClickListener(x -> { if (headerHidden) { showHeader(); return; } cur = kk; save(); updateBar(); });
+    c.setOnLongClickListener(x -> { menuSheet(kk); return true; });
     if (sel && lastAnim != k) {
       lastAnim = k;
       c.setScaleX(0.96f);
@@ -1024,8 +1223,14 @@ final class SurahScreen {
   /** ScrollView hosting one mushaf page: knows the real viewport height and asks the page to fit it. */
   static final class PageScroll extends android.widget.ScrollView {
     interface Fit { void fit(int vh, int vw); }
+    interface ScrollCb { void onDy(int dy); }
     Fit fit;
+    ScrollCb cb;
     PageScroll(android.content.Context c) { super(c); setFillViewport(true); }
+    @Override protected void onScrollChanged(int l, int t, int ol, int ot) {
+      super.onScrollChanged(l, t, ol, ot);
+      if (cb != null) cb.onDy(t - ot);
+    }
     @Override protected void onMeasure(int ws, int hs) {
       int vh = MeasureSpec.getMode(hs) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(hs) : 0;
       int vw = MeasureSpec.getSize(ws);
@@ -1043,14 +1248,25 @@ final class SurahScreen {
 
   private interface ScaleFn { void apply(float sc); }
 
+  /** Marks the highlighted ayah range; PageText draws it as a soft rounded gold block. */
+  static final class RoundHl {
+    final int alpha;
+    RoundHl(int a2) { alpha = a2; }
+  }
+
   /** Mushaf page text drawn from a StaticLayout we control exactly: lines can never
       run past the text width, and taps map straight to ayah spans. */
   static final class PageText extends View {
     private final android.text.TextPaint tp;
+    private final Paint hlPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private CharSequence text = "";
     private Layout lay;
     private int wantW;
     private float add = 0f, mult = 1.15f;
+    private int hlSt = -1, hlEn = -1;
+    private long hlT0;
+    interface TapCb { void onTap(); }
+    TapCb tapCb;
     PageText(android.content.Context c, int color) {
       super(c);
       tp = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -1059,7 +1275,20 @@ final class SurahScreen {
       tp.linkColor = color;
     }
     void setWidth(int w) { if (w != wantW && w > 0) { wantW = w; rebuild(); } }
-    void setContent(CharSequence t) { text = t; rebuild(); }
+    void setContent(CharSequence t) {
+      text = t;
+      int ns = -1, ne = -1;
+      if (t instanceof Spanned) {
+        RoundHl[] hs = ((Spanned) t).getSpans(0, t.length(), RoundHl.class);
+        if (hs.length > 0) { ns = ((Spanned) t).getSpanStart(hs[0]); ne = ((Spanned) t).getSpanEnd(hs[0]); }
+      }
+      if (ns != hlSt || ne != hlEn) {
+        hlSt = ns;
+        hlEn = ne;
+        if (ns >= 0) hlT0 = System.currentTimeMillis();
+      }
+      rebuild();
+    }
     void setTextSizePx(float px) { tp.setTextSize(px); rebuild(); }
     void setSpacing(float a, float m) { add = a; mult = m; rebuild(); }
     void setSpacingAdd(float a2) { add = a2; rebuild(); }
@@ -1072,13 +1301,36 @@ final class SurahScreen {
         .setAlignment(Layout.Alignment.ALIGN_NORMAL)
         .setLineSpacing(add, mult)
         .setIncludePad(false);
-      if (android.os.Build.VERSION.SDK_INT >= 26) b.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD);
       lay = b.build();
     }
     @Override protected void onMeasure(int ws, int hs) {
       if (lay != null) setMeasuredDimension(wantW, lay.getHeight()); else super.onMeasure(ws, hs);
     }
-    @Override protected void onDraw(Canvas canvas) { if (lay != null) lay.draw(canvas); }
+    @Override protected void onDraw(Canvas canvas) {
+      if (lay == null) return;
+      // rounded-rect highlight under the current ayah, fading in over ~200ms when it moves
+      if (hlSt >= 0 && text instanceof Spanned) {
+        RoundHl[] hs = ((Spanned) text).getSpans(0, text.length(), RoundHl.class);
+        if (hs.length > 0) {
+          int st = ((Spanned) text).getSpanStart(hs[0]);
+          int en = ((Spanned) text).getSpanEnd(hs[0]);
+          if (st >= 0 && en > st) {
+            float prog = Math.min(1f, (System.currentTimeMillis() - hlT0) / 200f);
+            hlPaint.setColor(((int) (hs[0].alpha * prog) << 24) | 0xE9C349);
+            int l0 = lay.getLineForOffset(st);
+            int l1 = lay.getLineForOffset(Math.max(st, en - 1));
+            float pad = Ui.dp(3), rad = Ui.dp(6);
+            for (int ln = l0; ln <= l1 && ln < lay.getLineCount(); ln++) {
+              float ls = ln == l0 ? lay.getPrimaryHorizontal(st) : lay.getLineLeft(ln);
+              float re = ln == l1 ? lay.getPrimaryHorizontal(en) : lay.getLineRight(ln);
+              canvas.drawRoundRect(Math.min(ls, re) - pad, lay.getLineTop(ln) + Ui.dp(2), Math.max(ls, re) + pad, lay.getLineBottom(ln) - Ui.dp(1), rad, rad, hlPaint);
+            }
+            if (prog < 1f) postInvalidateOnAnimation();
+          }
+        }
+      }
+      lay.draw(canvas);
+    }
     @Override public boolean onTouchEvent(android.view.MotionEvent e) {
       if (e.getAction() == android.view.MotionEvent.ACTION_UP && lay != null) {
         int line = lay.getLineForVertical((int) e.getY());
@@ -1093,7 +1345,11 @@ final class SurahScreen {
       }
       return e.getAction() == android.view.MotionEvent.ACTION_DOWN || super.onTouchEvent(e);
     }
-    @Override public boolean performClick() { super.performClick(); return true; }
+    @Override public boolean performClick() {
+      super.performClick();
+      if (tapCb != null) tapCb.onTap();
+      return true;
+    }
   }
 
   View pageRow(final int page) { return pageRowFor(n, ayahs, basmala, true, page); }
@@ -1109,7 +1365,7 @@ final class SurahScreen {
   }
 
   View pageRowFor(final int n, final String[] ayahs, final boolean basmala, final boolean live, final int page) {
-    final int PAGE_BG = 0xFFF6EDDA, PAGE_TX = 0xFF2B2118, PAGE_GOLD = 0xFF8A6D1F;
+    final int PAGE_BG = pageBgColor(), PAGE_TX = pageTextColor(), PAGE_GOLD = pageGold();
     final int g0 = Mushaf.globalAyah(n, 1);
     final int g1 = Mushaf.globalAyah(n, Surahs.AYAHS[n - 1]);
     final int next = page < 604 ? Mushaf.starts[page] : 6237;
@@ -1160,7 +1416,7 @@ final class SurahScreen {
       int en = ssb.length();
       if (live) ssb.setSpan(new ClickableSpan() {
         @Override public void onClick(View v) {
-          if (cur == kk) { ayahMenu(kk); return; }
+          if (cur == kk) { menuSheet(kk); return; }
           cur = kk;
           save();
           updateBar();
@@ -1173,18 +1429,23 @@ final class SurahScreen {
         }
       }, st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
       if (live && k == cur) {
-        boolean np = playing && playingIdx == k;
-        ssb.setSpan(new BackgroundColorSpan(np ? 0x73E9C349 : 0x4DE9C349), st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        ssb.setSpan(new RoundHl(a.store.pageBg() == 2 ? 0x38 : 0x47), st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
       }
       int ms = ssb.length();
       // the marker sits on a real (non-space) character: a space at a line end is trimmed by the layout and its marker never drew
       ssb.append("\u06DD ");
       ssb.setSpan(new MarkerSpan(Arabic.toAr(k + 1), PAGE_GOLD), ms, ms + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      // tapping the ayah marker opens the action sheet
+      if (live) ssb.setSpan(new ClickableSpan() {
+        @Override public void onClick(View v2) { menuSheet(kk); }
+        @Override public void updateDrawState(android.text.TextPaint ds) { }
+      }, ms, ms + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
     final float fsp = Ui.FONT_SP[a.store.fontLevel()];
     final float basePx = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, fsp, a.getResources().getDisplayMetrics());
     final PageText v = new PageText(a, PAGE_TX);
     v.setContent(ssb);
+    v.tapCb = live ? () -> { if (zen) setZen(false); else if (headerHidden) showHeader(); } : null;
     c.addView(v, new LinearLayout.LayoutParams(-1, -2));
 
     // spacer pushes the page number to the bottom when the card is stretched to full height
@@ -1204,10 +1465,12 @@ final class SurahScreen {
     w.addView(c);
     PageScroll sv = new PageScroll(a);
     sv.addView(w);
+    sv.cb = live ? dyy -> scrollDir(dyy) : null;
     final int[] fittedSig = {-1};
+    final float lsMult = a.store.lineSpace() == 0 ? 1.0f : a.store.lineSpace() == 2 ? 1.35f : 1.15f;
     final ScaleFn applyScale = (scx) -> {
       v.setTextSizePx(basePx * scx);
-      v.setSpacing(0f, PageFit.multFor(scx));
+      v.setSpacing(0f, PageFit.multFor(scx) * lsMult / 1.15f);
       if (bsm[0] != null) bsm[0].setTextSize(26f * scx);
     };
     sv.fit = (vh, vw) -> {
@@ -1222,8 +1485,10 @@ final class SurahScreen {
       // and system bars never changes the text size or its line breaks
       if (fitVh == 0) fitVh = vh;
       vh = fitVh;
-      int ot = 0, ob = 0;
-      int sig = vh + PageFit.gen() * 100000;
+      int ot = 0;
+      // bottom spacing equals the player height (collapsed or expanded) so the player never covers the last lines
+      int ob = zen || player == null || player.getVisibility() != View.VISIBLE ? 0 : player.getHeight();
+      int sig = vh + ob * 131 + PageFit.gen() * 100000;
       if (fittedSig[0] == sig) return;
       int padT = Ui.dp(2) + ot, padB = Ui.dp(6) + ob;
       if (c.getPaddingTop() != padT || c.getPaddingBottom() != padB) c.setPadding(Ui.dp(20), padT, Ui.dp(20), padB);
@@ -1281,97 +1546,351 @@ final class SurahScreen {
   }
 
   String ayahShareText(int k) {
-    return ayahs[k] + "\n[سورة " + Surahs.NAMES[n - 1] + " : " + Arabic.toAr(k + 1) + "]";
+    return ayahs[k] + "\n﴿سورة " + Surahs.NAMES[n - 1] + ": " + Arabic.toAr(k + 1) + "﴾";
   }
 
-  /** The ayah card: branded dialog with the ayah number in a gold ring, an Amiri excerpt, and icon actions. */
-  void ayahMenu(final int k) {
-    final boolean bm = a.store.isBookmarked(n, k + 1);
-    LinearLayout box = Ui.dlgCard(a);
-    box.setGravity(Gravity.CENTER_HORIZONTAL);
+  void copyText(String tx) {
+    android.content.ClipboardManager cm = (android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+    cm.setPrimaryClip(android.content.ClipData.newPlainText("ayah", tx));
+  }
 
-    // ayah number inside a gold double ring, like the page markers
+  /** Action rows for the ayah menu live on the emerald bottom sheet. */
+
+  /** Radio-style option row on the emerald sheet surface. */
+  LinearLayout optBarRow(String label, boolean checked, final Runnable pick) {
+    LinearLayout r = new LinearLayout(a);
+    r.setGravity(Gravity.CENTER_VERTICAL);
+    r.setPadding(Ui.dp(18), 0, Ui.dp(18), 0);
     FrameLayout ring = new FrameLayout(a);
-    android.graphics.drawable.GradientDrawable rg = new android.graphics.drawable.GradientDrawable();
-    rg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-    rg.setColor(Ui.withAlpha(Ui.GOLD, 0.10f));
-    rg.setStroke(Ui.dp(1.4f), Ui.withAlpha(Ui.GOLD_LINE, 0.9f));
-    ring.setBackground(rg);
-    TextView num = Ui.tv(a, Arabic.toAr(k + 1), 24, Ui.GOLD, true);
-    ring.addView(num, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-    box.addView(ring, new LinearLayout.LayoutParams(Ui.dp(64), Ui.dp(64)));
+    android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+    g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+    g.setColor(checked ? Ui.GOLD : Ui.withAlpha(Ui.WHITE, 0.08f));
+    g.setStroke(Ui.dp(1.5f), checked ? Ui.GOLD : Ui.withAlpha(Ui.WHITE, 0.45f));
+    ring.setBackground(g);
+    LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(Ui.dp(18), Ui.dp(18));
+    gl.setMarginEnd(Ui.dp(14));
+    r.addView(ring, gl);
+    r.addView(Ui.ui(a, label, 15, Ui.onBar(), false));
+    r.setClickable(true);
+    Ui.press(r);
+    r.setOnClickListener(v -> pick.run());
+    return r;
+  }
 
-    TextView st = Ui.tv(a, "الآية " + Arabic.toAr(k + 1) + " · سورة " + Surahs.NAMES[n - 1], 15, Ui.goldText(), true);
-    st.setGravity(Gravity.CENTER);
-    st.setPadding(0, Ui.dp(10), 0, Ui.dp(4));
-    box.addView(st);
-    box.addView(Ui.ornament(a));
+  /** Action row on the emerald sheet surface: icon in an oval + label. */
+  LinearLayout actBarRow(int icon, String label, final Runnable pick) {
+    LinearLayout r = new LinearLayout(a);
+    r.setGravity(Gravity.CENTER_VERTICAL);
+    r.setPadding(Ui.dp(14), 0, Ui.dp(18), 0);
+    FrameLayout ic = new FrameLayout(a);
+    ic.setBackground(Ui.oval(Ui.withAlpha(Ui.WHITE, 0.14f), 0, 0));
+    ic.addView(Ui.icon(a, icon, 20, Ui.onBar()), new FrameLayout.LayoutParams(Ui.dp(20), Ui.dp(20), Gravity.CENTER));
+    LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(Ui.dp(38), Ui.dp(38));
+    il.setMarginEnd(Ui.dp(12));
+    r.addView(ic, il);
+    r.addView(Ui.ui(a, label, 15, Ui.onBar(), false));
+    r.setClickable(true);
+    Ui.press(r);
+    r.setOnClickListener(v -> pick.run());
+    return r;
+  }
 
-    // the ayah itself in Amiri, as a quiet quote card
-    TextView ay = Ui.tv(a, ayahs[k], 17, Ui.text(), false);
+  /** Sheet title with a thin gold rule under it. */
+  void sheetTitle(String t) {
+    TextView v = Ui.ui(a, t, 17, Ui.onBar(), true);
+    v.setGravity(Gravity.CENTER);
+    v.setPadding(0, 0, 0, Ui.dp(6));
+    sheet.addView(v, new LinearLayout.LayoutParams(-1, -2));
+  }
+
+  /** Label + segmented control row on the emerald sheet surface. */
+  void segBarRow(String label, String[] opts, int sel, final java.util.function.IntConsumer pick) {
+    TextView lb = Ui.ui(a, label, 14, Ui.onBar(), true);
+    lb.setPadding(Ui.dp(20), Ui.dp(10), Ui.dp(20), Ui.dp(6));
+    sheet.addView(lb, new LinearLayout.LayoutParams(-1, -2));
+    final LinearLayout seg = new LinearLayout(a);
+    seg.setBackground(Ui.rect(Ui.withAlpha(Ui.WHITE, 0.10f), 18, 0, 0));
+    LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, Ui.dp(38));
+    sl.setMargins(Ui.dp(20), 0, Ui.dp(20), 0);
+    sheet.addView(seg, sl);
+    final TextView[] btns = new TextView[opts.length];
+    final int[] cur = {sel};
+    for (int i = 0; i < opts.length; i++) {
+      final int x = i;
+      TextView b = Ui.ui(a, opts[i], 14, cur[0] == i ? Ui.ON_GOLD : Ui.onBarSub(), cur[0] == i);
+      b.setGravity(Gravity.CENTER);
+      if (cur[0] == i) b.setBackground(Ui.rect(Ui.GOLD, 18, 0, 0));
+      b.setClickable(true);
+      b.setOnClickListener(v -> {
+        cur[0] = x;
+        for (int j = 0; j < btns.length; j++) {
+          btns[j].setTextColor(j == x ? Ui.ON_GOLD : Ui.onBarSub());
+          btns[j].setTypeface(null, j == x ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+          btns[j].setBackground(j == x ? Ui.rect(Ui.GOLD, 18, 0, 0) : null);
+        }
+        pick.accept(x);
+      });
+      LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, -1, 1f);
+      bl.setMargins(Ui.dp(3), Ui.dp(3), Ui.dp(3), Ui.dp(3));
+      seg.addView(b, bl);
+      btns[i] = b;
+    }
+  }
+
+  /** Applies reading settings to everything visible: page colors, page line, list and pager rebuild. */
+  void applyReading() {
+    if (pager != null) {
+      pager.setBackgroundColor(pageBgColor());
+      if (pager.getVisibility() == View.VISIBLE) pager.refreshCurrent();
+    }
+    if (adapter != null) adapter.notifyDataSetChanged();
+    placePageLine();
+  }
+
+  /** Reading settings as a bottom sheet (sheetKind 5): font size slider, line spacing, page background, keep screen on. */
+  void readSheet() {
+    sheetKind = 5;
+    ensureSheet();
+    sheet.removeAllViews();
+    sheet.addView(handleView());
+    sheetTitle("إعدادات القراءة");
+    TextView fl = Ui.ui(a, "حجم الخط", 14, Ui.onBar(), true);
+    fl.setPadding(Ui.dp(20), Ui.dp(8), Ui.dp(20), 0);
+    sheet.addView(fl, new LinearLayout.LayoutParams(-1, -2));
+    android.widget.SeekBar sb = new android.widget.SeekBar(a);
+    sb.setMax(Ui.FONT_SP.length - 1);
+    sb.setProgress(a.store.fontLevel());
+    LinearLayout.LayoutParams sbl = new LinearLayout.LayoutParams(-1, -2);
+    sbl.setMargins(Ui.dp(16), 0, Ui.dp(16), 0);
+    sheet.addView(sb, sbl);
+    sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+      public void onProgressChanged(android.widget.SeekBar b, int p2, boolean fromUser) {
+        if (fromUser && p2 != a.store.fontLevel()) { a.store.setFontLevel(p2); applyReading(); }
+      }
+      public void onStartTrackingTouch(android.widget.SeekBar b) { }
+      public void onStopTrackingTouch(android.widget.SeekBar b) { }
+    });
+    segBarRow("تباعد الأسطر", new String[] {"ضيق", "عادي", "واسع"}, a.store.lineSpace(), i2 -> { a.store.setLineSpace(i2); applyReading(); });
+    segBarRow("خلفية الصفحة", new String[] {"كريمية", "بيضاء", "داكنة"}, a.store.pageBg(), i2 -> { a.store.setPageBg(i2); applyReading(); });
+    LinearLayout kr = new LinearLayout(a);
+    kr.setGravity(Gravity.CENTER_VERTICAL);
+    kr.setPadding(Ui.dp(20), 0, Ui.dp(12), 0);
+    kr.addView(Ui.ui(a, "إبقاء الشاشة مضيئة", 15, Ui.onBar(), false), new LinearLayout.LayoutParams(0, -2, 1f));
+    Toggle tg = Screens.sToggle(a, a.store.keepScreen(), on -> {
+      a.store.setKeepScreen(on);
+      if (on) a.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+      else a.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }, "إبقاء الشاشة مضيئة");
+    kr.addView(tg);
+    LinearLayout.LayoutParams krl = new LinearLayout.LayoutParams(-1, Ui.dp(52));
+    krl.topMargin = Ui.dp(8);
+    sheet.addView(kr, krl);
+    View pad = new View(a);
+    sheet.addView(pad, new LinearLayout.LayoutParams(-1, Ui.dp(10)));
+  }
+
+  /** The ayah action card as a bottom sheet (sheetKind 2). */
+  void menuSheet(final int k) {
+    if (ayahs == null || k < 0 || k >= ayahs.length) return;
+    sheetKind = 2;
+    sheetAyah = k;
+    ensureSheet();
+    renderMenuSheet();
+  }
+
+  void renderMenuSheet() {
+    if (sheet == null || sheetAyah < 0) return;
+    final int k = sheetAyah;
+    sheet.removeAllViews();
+    sheet.addView(handleView());
+    sheetTitle("الآية " + Arabic.toAr(k + 1) + " · سورة " + Surahs.NAMES[n - 1]);
+    TextView ay = Ui.ui(a, ayahs[k], 16, Ui.onBarSub(), false);
     ay.setGravity(Gravity.CENTER);
     ay.setLineSpacing(0, 1.4f);
-    ay.setMaxLines(4);
+    ay.setMaxLines(3);
     ay.setEllipsize(android.text.TextUtils.TruncateAt.END);
-    ay.setBackground(Ui.rect(Ui.withAlpha(Ui.PRIMARY, 0.10f), 14, 0, 0));
-    ay.setPadding(Ui.dp(14), Ui.dp(12), Ui.dp(14), Ui.dp(12));
-    LinearLayout.LayoutParams ayl = new LinearLayout.LayoutParams(-1, -2);
-    ayl.topMargin = Ui.dp(12);
-    box.addView(ay, ayl);
-
-    final android.app.Dialog d = Ui.dlg(a, box, 310);
-    String[] labels = {"نسخ الآية", "مشاركة الآية", "عرض التفسير", bm ? "إزالة العلامة" : "حفظ علامة"};
-    int[] icons = {R.drawable.ic_copy, R.drawable.ic_share, R.drawable.ic_book, bm ? R.drawable.ic_bookmark_on : R.drawable.ic_bookmark};
-    Runnable[] acts = {
-      () -> {
-        android.content.ClipboardManager cm = (android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("ayah", ayahShareText(k)));
-        Ui.toast(a, "تم نسخ الآية");
-      },
-      () -> {
-        android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND);
-        i.setType("text/plain");
-        i.putExtra(android.content.Intent.EXTRA_TEXT, ayahShareText(k));
-        try { a.startActivity(android.content.Intent.createChooser(i, "مشاركة الآية")); } catch (Exception ignored) { }
-      },
-      () -> openSheet(k),
-      () -> { boolean on = a.store.toggleBookmark(n, k + 1); Ui.toast(a, on ? "تم حفظ العلامة" : "تمت إزالة العلامة"); rowsChanged(); }
-    };
-    for (int i = 0; i < labels.length; i++) {
-      final int x = i;
-      LinearLayout r = new LinearLayout(a);
-      r.setGravity(Gravity.CENTER_VERTICAL);
-      FrameLayout ic = new FrameLayout(a);
-      ic.setBackground(Ui.oval(Ui.withAlpha(Ui.PRIMARY, 0.15f), 0, 0));
-      ic.addView(Ui.icon(a, icons[x], 20, Ui.goldText()), new FrameLayout.LayoutParams(Ui.dp(20), Ui.dp(20), Gravity.CENTER));
-      LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40));
-      il.setMarginEnd(Ui.dp(12));
-      r.addView(ic, il);
-      r.addView(Ui.ui(a, labels[x], 16, Ui.text(), false));
-      r.setPadding(Ui.dp(6), 0, Ui.dp(6), 0);
-      r.setClickable(true);
-      Ui.press(r);
-      r.setOnClickListener(vv -> { d.dismiss(); acts[x].run(); });
-      LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, Ui.dp(52));
-      if (x == 0) rl.topMargin = Ui.dp(10);
-      box.addView(r, rl);
-    }
-    d.show();
+    ay.setPadding(Ui.dp(20), 0, Ui.dp(20), Ui.dp(8));
+    sheet.addView(ay, new LinearLayout.LayoutParams(-1, -2));
+    final boolean bm = a.store.isBookmarked(n, k + 1);
+    sheet.addView(actBarRow(R.drawable.ic_play, "تشغيل من هذه الآية", () -> {
+      closeSheet();
+      cur = k;
+      whole = true;
+      if (singleOnly) endSingle();
+      save();
+      stop();
+      play();
+    }), new LinearLayout.LayoutParams(-1, Ui.dp(52)));
+    sheet.addView(actBarRow(R.drawable.ic_copy, "نسخ الآية", () -> {
+      copyText(ayahShareText(k));
+      closeSheet();
+      snack("تم نسخ الآية");
+    }), new LinearLayout.LayoutParams(-1, Ui.dp(52)));
+    sheet.addView(actBarRow(R.drawable.ic_copy, "نسخ الآية مع التفسير", () -> {
+      final String base = ayahShareText(k);
+      final String ed = a.store.tafsirEd();
+      String[] tf = tafsirLocal.get(ed);
+      if (tf != null) {
+        copyText(tf[k] != null && !tf[k].trim().isEmpty() ? base + "\n\nالتفسير:\n" + tf[k] : base);
+        closeSheet();
+        snack("تم نسخ الآية مع التفسير");
+      } else {
+        snack("جارٍ تحميل التفسير...");
+        loadTafsir(ed, () -> {
+          if (destroyed) return;
+          String[] t2 = tafsirLocal.get(ed);
+          copyText(t2 != null && t2[k] != null && !t2[k].trim().isEmpty() ? base + "\n\nالتفسير:\n" + t2[k] : base);
+          closeSheet();
+          snack("تم نسخ الآية مع التفسير");
+        });
+      }
+    }), new LinearLayout.LayoutParams(-1, Ui.dp(52)));
+    sheet.addView(actBarRow(R.drawable.ic_share, "مشاركة الآية", () -> {
+      closeSheet();
+      android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND);
+      i.setType("text/plain");
+      i.putExtra(android.content.Intent.EXTRA_TEXT, ayahShareText(k));
+      try { a.startActivity(android.content.Intent.createChooser(i, "مشاركة الآية")); } catch (Exception ignored) { }
+    }), new LinearLayout.LayoutParams(-1, Ui.dp(52)));
+    sheet.addView(actBarRow(R.drawable.ic_book, "عرض التفسير", () -> openSheet(k)), new LinearLayout.LayoutParams(-1, Ui.dp(52)));
+    sheet.addView(actBarRow(bm ? R.drawable.ic_bookmark_on : R.drawable.ic_bookmark, bm ? "إزالة العلامة" : "حفظ علامة", () -> {
+      toggleBm(k + 1);
+      closeSheet();
+    }), new LinearLayout.LayoutParams(-1, Ui.dp(52)));
+    View pad = new View(a);
+    sheet.addView(pad, new LinearLayout.LayoutParams(-1, Ui.dp(10)));
   }
 
-  void jumpDialog() {
-    if (ayahs == null) { Ui.toast(a, "انتظر تحميل السورة"); return; }
-    Ui.numberDialog(a, "الانتقال إلى آية", "رقم الآية (١ - " + Arabic.toAr(ayahs.length) + ")", ayahs.length, "انتقال", v -> {
-      boolean was = playing;
-      cur = v - 1;
-      highlight = cur;
-      save();
-      if (was) { stop(); }
-      updateBar();
-      scrollToCur(false);
-      if (was) play();
-      a.ui.postDelayed(() -> { if (highlight == cur) { highlight = -1; if (adapter != null && !destroyed) rowsChanged(); } }, 2000);
+  /** "Go to" sheet: three tabs (ayah / page / juz), a numeric field with live range validation, and a Go button. */
+  void jumpSheet() {
+    if (ayahs == null) { snack("انتظر تحميل السورة"); return; }
+    Mushaf.load(a);
+    LinearLayout box = new LinearLayout(a);
+    box.setOrientation(LinearLayout.VERTICAL);
+    float r = Ui.dp(24);
+    android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+    bg.setColor(Ui.barSolid());
+    bg.setCornerRadii(new float[] {r, r, r, r, 0, 0, 0, 0});
+    box.setBackground(bg);
+    box.setPadding(0, Ui.dp(10), 0, Ui.dp(16));
+    box.addView(handleView());
+    TextView tt = Ui.ui(a, "اذهب إلى", 17, Ui.onBar(), true);
+    tt.setGravity(Gravity.CENTER);
+    tt.setPadding(0, Ui.dp(4), 0, Ui.dp(10));
+    box.addView(tt, new LinearLayout.LayoutParams(-1, -2));
+
+    final int[] tab = {0};
+    final int[] max = {ayahs.length};
+    final String[] names = {"آية", "صفحة", "جزء"};
+    final int[] maxes = {ayahs.length, 604, 30};
+    final TextView[] tabs = new TextView[3];
+    final LinearLayout seg = new LinearLayout(a);
+    seg.setBackground(Ui.rect(Ui.withAlpha(Ui.WHITE, 0.10f), 18, 0, 0));
+    LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, Ui.dp(38));
+    sl.setMargins(Ui.dp(20), 0, Ui.dp(20), Ui.dp(12));
+    box.addView(seg, sl);
+
+    final android.widget.EditText ed = new android.widget.EditText(a);
+    ed.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    ed.setSingleLine();
+    ed.setGravity(Gravity.CENTER);
+    ed.setTextColor(Ui.onBar());
+    ed.setHintTextColor(Ui.onBarSub());
+    ed.setTextSize(20);
+    ed.setBackground(Ui.rect(Ui.withAlpha(Ui.WHITE, 0.10f), 14, Ui.withAlpha(Ui.GOLD_LINE, 0.35f), 1f));
+    LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(-1, Ui.dp(56));
+    el.setMargins(Ui.dp(20), 0, Ui.dp(20), 0);
+    box.addView(ed, el);
+
+    final TextView hint = Ui.ui(a, "", 12, Ui.onBarSub(), false);
+    hint.setGravity(Gravity.CENTER);
+    hint.setPadding(0, Ui.dp(6), 0, 0);
+    box.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+
+    final TextView go = Ui.button(a, "انتقال", Ui.GOLD, Ui.ON_GOLD);
+    LinearLayout.LayoutParams gol = new LinearLayout.LayoutParams(-1, Ui.dp(48));
+    gol.setMargins(Ui.dp(20), Ui.dp(12), Ui.dp(20), 0);
+    box.addView(go, gol);
+
+    final Runnable[] paintTabsH = new Runnable[1];
+    paintTabsH[0] = () -> {
+      seg.removeAllViews();
+      for (int i = 0; i < 3; i++) {
+        final int x = i;
+        TextView b = Ui.ui(a, names[i], 14, tab[0] == i ? Ui.ON_GOLD : Ui.onBarSub(), tab[0] == i);
+        b.setGravity(Gravity.CENTER);
+        if (tab[0] == i) b.setBackground(Ui.rect(Ui.GOLD, 18, 0, 0));
+        b.setClickable(true);
+        b.setOnClickListener(v -> {
+          tab[0] = x;
+          max[0] = maxes[x];
+          ed.setText("");
+          paintTabsH[0].run();
+        });
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, -1, 1f);
+        bl.setMargins(Ui.dp(3), Ui.dp(3), Ui.dp(3), Ui.dp(3));
+        seg.addView(b, bl);
+        tabs[i] = b;
+      }
+      max[0] = maxes[tab[0]];
+      hint.setText("الحد: ١ - " + Arabic.toAr(max[0]));
+      hint.setTextColor(Ui.onBarSub());
+    };
+    paintTabsH[0].run();
+
+    ed.addTextChangedListener(new android.text.TextWatcher() {
+      public void beforeTextChanged(CharSequence c, int i, int j, int k2) { }
+      public void onTextChanged(CharSequence c, int i, int j, int k2) { }
+      public void afterTextChanged(android.text.Editable e) {
+        boolean bad = false;
+        try {
+          int v = Integer.parseInt(e.toString().trim());
+          bad = v < 1 || v > max[0];
+        } catch (Exception ex) { bad = e.length() > 0; }
+        hint.setText("الحد: ١ - " + Arabic.toAr(max[0]));
+        hint.setTextColor(bad ? 0xFFE57373 : Ui.onBarSub());
+      }
     });
+
+    go.setOnClickListener(v -> {
+      int val;
+      try {
+        val = Integer.parseInt(ed.getText().toString().trim());
+        if (val < 1 || val > max[0]) return;
+      } catch (Exception ex) { return; }
+      int targetSurah = n, targetAyah;
+      if (tab[0] == 0) {
+        targetAyah = val;
+      } else if (tab[0] == 1) {
+        if (Mushaf.starts == null || val > Mushaf.starts.length) { snack("غير متوفر"); return; }
+        int g = Mushaf.starts[val - 1], acc = 0;
+        targetSurah = 1;
+        for (int i2 = 0; i2 < 114; i2++) {
+          if (acc + Surahs.AYAHS[i2] >= g) { targetSurah = i2 + 1; break; }
+          acc += Surahs.AYAHS[i2];
+        }
+        targetAyah = g - acc;
+      } else {
+        targetSurah = Api.JUZ_SURAH[val - 1];
+        targetAyah = Api.JUZ_AYAH[val - 1];
+      }
+      final android.app.Dialog dd = (android.app.Dialog) go.getTag();
+      if (dd != null) dd.dismiss();
+      if (targetSurah == n) jumpToAyah(targetAyah);
+      else a.openSurah(targetSurah, targetAyah);
+    });
+
+    final android.app.Dialog d = new android.app.Dialog(a);
+    go.setTag(d);
+    d.setContentView(box);
+    if (d.getWindow() != null) {
+      d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+      d.getWindow().setLayout(-1, -2);
+      d.getWindow().setGravity(Gravity.BOTTOM);
+      d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+    }
+    d.show();
+    ed.requestFocus();
   }
 
   void showAyahs(String[] t) {
@@ -1385,42 +1904,9 @@ final class SurahScreen {
       TextView p4 = Ui.pill(a, "محفوظة على الجهاز", Ui.onBar(), Ui.withAlpha(Ui.WHITE, 0.12f));
       LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-2, -2);
       pl.setMargins(Ui.dp(4), 0, Ui.dp(4), 0);
-      info.addView(p4, pl);
+      info.addView(p4, 0, pl);
     }
-    if (Mushaf.starts != null) {
-      final TextView pm = Ui.pill(a, a.store.pageMode() ? "عرض الآيات" : "عرض الصفحة", Ui.ON_GOLD, Ui.GOLD);
-      pm.setClickable(true);
-      pm.setContentDescription("تبديل طريقة العرض");
-      // reads as a real button: larger, icon, stronger gold fill with a ring and a soft lift
-      pm.setTextSize(13);
-      pm.setSingleLine(true);
-      pm.setMinHeight(Ui.dp(32));
-      pm.setPadding(Ui.dp(12), Ui.dp(5), Ui.dp(12), Ui.dp(5));
-      pm.setBackground(Ui.rect(Ui.GOLD, 20, Ui.GOLD_LINE, 1));
-      pm.setElevation(Ui.dp(3));
-      pm.setCompoundDrawablePadding(Ui.dp(5));
-      pm.setCompoundDrawablesRelative(modeIcon(a.store.pageMode()), null, null, null);
-      pm.setOnClickListener(v -> {
-        a.store.setPageMode(!a.store.pageMode());
-        pm.setText(a.store.pageMode() ? "عرض الآيات" : "عرض الصفحة");
-        if (pm.getCompoundDrawablesRelative()[0] != null) pm.setCompoundDrawablesRelative(modeIcon(a.store.pageMode()), null, null, null);
-        if (adapter != null) adapter.notifyDataSetChanged();
-        applyMode();
-        list.post(() -> scrollToCur(false));
-      });
-      Ui.press(pm);
-      LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-2, -2);
-      pl.setMargins(Ui.dp(4), 0, Ui.dp(4), 0);
-      info.addView(pm, pl);
-      // the chip row must never overlap: measure it, drop the optional on-device chip, then the icon, if it is too wide
-      final int maxW = a.getResources().getDisplayMetrics().widthPixels - Ui.dp(16);
-      info.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-      if (info.getMeasuredWidth() > maxW && info.getChildCount() > 4) {
-        info.removeViewAt(3);
-        info.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-      }
-      if (info.getMeasuredWidth() > maxW) pm.setCompoundDrawablesRelative(null, null, null, null);
-    }
+    paintSeg();
     adapter = new BaseAdapter() {
       public int getCount() { return (pageOn() ? Mushaf.pageCount(n) : ayahs.length) + (basmala ? 1 : 0); }
       public Object getItem(int i) { return null; }
@@ -1457,7 +1943,78 @@ final class SurahScreen {
     }
   }
 
+  /** Internal message bar above the player (replaces system toasts on this screen); auto-hides after 2s. */
+  void snack(String msg) { snack(msg, null, null); }
+
+  void snack(String msg, String action, Runnable act) {
+    if (destroyed || body == null) return;
+    if (snack == null) {
+      snack = new LinearLayout(a);
+      snack.setGravity(Gravity.CENTER_VERTICAL);
+      snack.setBackground(Ui.rect(Ui.withAlpha(Ui.EMERALD, 0.97f), 20, Ui.withAlpha(Ui.GOLD_LINE, 0.35f), 1f));
+      snack.setElevation(Ui.dp(14));
+      snack.setPadding(Ui.dp(16), 0, Ui.dp(8), 0);
+      snackTx = Ui.ui(a, "", 14, Ui.onBar(), false);
+      snack.addView(snackTx, new LinearLayout.LayoutParams(0, -2, 1f));
+      snackAct = Ui.ui(a, "", 14, Ui.GOLD, true);
+      snackAct.setGravity(Gravity.CENTER);
+      snackAct.setPadding(Ui.dp(12), 0, Ui.dp(12), 0);
+      snackAct.setClickable(true);
+      Ui.press(snackAct);
+      snackAct.setOnClickListener(v -> {
+        if (snackHide != null) a.ui.removeCallbacks(snackHide);
+        snack.setVisibility(View.GONE);
+        if (snackActRun != null) snackActRun.run();
+      });
+      snack.addView(snackAct, new LinearLayout.LayoutParams(-2, Ui.dp(44)));
+      body.addView(snack, new FrameLayout.LayoutParams(-1, Ui.dp(48), Gravity.BOTTOM));
+    }
+    FrameLayout.LayoutParams sl = (FrameLayout.LayoutParams) snack.getLayoutParams();
+    int ph = player != null && player.getVisibility() == View.VISIBLE && player.getHeight() > 0 ? player.getHeight() : fixedBottom();
+    sl.bottomMargin = ph + Ui.dp(8);
+    sl.setMargins(Ui.dp(16), 0, Ui.dp(16), 0);
+    sl.bottomMargin = ph + Ui.dp(8);
+    snack.setLayoutParams(sl);
+    snackTx.setText(msg);
+    snackActRun = act;
+    snackAct.setText(action == null ? "" : action);
+    snackAct.setVisibility(action == null ? View.GONE : View.VISIBLE);
+    snack.setVisibility(View.VISIBLE);
+    snack.setAlpha(0f);
+    snack.animate().alpha(1f).setDuration(150).start();
+    if (snackHide != null) a.ui.removeCallbacks(snackHide);
+    snackHide = () -> snack.animate().alpha(0f).setDuration(180).withEndAction(() -> { if (snack != null) snack.setVisibility(View.GONE); }).start();
+    a.ui.postDelayed(snackHide, 2000);
+  }
+
+  /** Jumps to a 1-based ayah: moves the position, flashes the highlight and keeps playback going if it was on. */
+  void jumpToAyah(int v) {
+    boolean was = playing;
+    cur = v - 1;
+    highlight = cur;
+    save();
+    if (was) stop();
+    updateBar();
+    scrollToCur(false);
+    if (was) play();
+    a.ui.postDelayed(() -> { if (highlight == cur && !destroyed) { highlight = -1; rowsChanged(); } }, 2000);
+  }
+
+  /** Briefly highlights the current ayah (used when a bookmark jump opens this screen). */
+  void flashCur() {
+    highlight = cur;
+    a.ui.postDelayed(() -> { if (highlight == cur && !destroyed) { highlight = -1; rowsChanged(); } }, 2500);
+  }
+
   void save() { a.store.setLastRead(n, cur + 1); }
+
+  /** Bookmark toggle with an undo snackbar. */
+  void toggleBm(final int ay) {
+    final boolean on = a.store.toggleBookmark(n, ay);
+    rowsChanged();
+    if (on) snack("تم حفظ العلامة", "تراجع", () -> { a.store.toggleBookmark(n, ay); rowsChanged(); });
+    else snack("تمت إزالة العلامة", "تراجع", () -> { a.store.addBookmark(n, ay, System.currentTimeMillis()); rowsChanged(); });
+  }
 
   // ---------- playback ----------
   void toggle() {
@@ -1540,7 +2097,7 @@ final class SurahScreen {
       return;
     }
     if (list == null || list.getAdapter() == null) return;
-    list.smoothScrollToPositionFromTop(posOfCur(), Math.max(0, body.getHeight() / 10), 300);
+    list.smoothScrollToPositionFromTop(posOfCur(), Math.max(0, body.getHeight() / 3), 300);
   }
 
   void play() {
@@ -1549,13 +2106,13 @@ final class SurahScreen {
     rowsChanged();
     final Reciters.R rc = Reciters.get(a, a.store.reciter());
     if (!rc.has[n]) {
-      Ui.toast(a, "هذه السورة غير متوفرة بصوت هذا القارئ");
+      snack("هذه السورة غير متوفرة بصوت هذا القارئ");
       playing = false;
       updateBar();
       return;
     }
     if (singleOnly && !rc.builtin && noTiming && refsEst == null && refsTried) {
-      Ui.toast(a, "تعذّر تقدير أوقات الآيات لهذا القارئ، شغّل السورة كاملة من الأسفل");
+      snack("تعذّر تقدير أوقات الآيات لهذا القارئ، شغّل السورة كاملة من الأسفل");
       playing = false;
       updateBar();
       return;
@@ -1587,7 +2144,7 @@ final class SurahScreen {
           String[] u = api.surahAudio(n, rec);
           a.ui.post(() -> { loadingAudio = false; urls = u; playCur(); });
         } catch (Exception e) {
-          a.ui.post(() -> { loadingAudio = false; Ui.toast(a, "تعذّر تشغيل هذه الآية"); updateBar(); });
+          a.ui.post(() -> { loadingAudio = false; snack("تعذّر تشغيل هذه الآية"); updateBar(); });
         }
       });
     } else playCur();
@@ -1616,7 +2173,7 @@ final class SurahScreen {
 
   /** The current ayah cannot play: say so, and in continuous play go on to the next one. */
   void ayahFailed() {
-    Ui.toast(a, "تعذّر تشغيل هذه الآية");
+    snack("تعذّر تشغيل هذه الآية");
     releasePlayer();
     if (whole && !singleOnly && ayahs != null && cur + 1 < ayahs.length) {
       cur++;
@@ -1669,9 +2226,10 @@ final class SurahScreen {
           rowsChanged();
           scrollToCur(true);
           playCur();
-        } else if (whole && !singleOnly && n < 114) {
+        } else if (whole && !singleOnly && sleepAtEnd()) { }
+        else if (whole && !singleOnly && n < 114) {
           final int nx = n + 1;
-          Ui.toast(a, "الانتقال إلى سورة " + Surahs.NAMES[nx - 1]);
+          snack("الانتقال إلى سورة " + Surahs.NAMES[nx - 1]);
           PlaybackService.keepUntil = System.currentTimeMillis() + 20000; // keep the media service alive while the next surah loads
           a.ui.post(() -> { if (!destroyed) a.openSurah(nx, 1, true); });
         } else {
@@ -1696,7 +2254,7 @@ final class SurahScreen {
     releasePlayer();
     full = true;
     playingIdx = tSt == null ? -1 : cur;
-    if (tSt == null && refsEst == null && (cur > 0 || singleOnly) && !playing) Ui.toast(a, "لا توجد أوقات للآيات لهذا القارئ، تُشغَّل السورة كاملة");
+    if (tSt == null && refsEst == null && (cur > 0 || singleOnly) && !playing) snack("لا توجد أوقات للآيات لهذا القارئ، تُشغَّل السورة كاملة");
     repeatDone = 0;
     pendingSeek = -1f;
     final int start0 = tSt == null ? 0 : ((!singleOnly && cur == 0) ? 0 : tSt[cur]);
@@ -1751,8 +2309,9 @@ final class SurahScreen {
       mp.setOnCompletionListener(m -> {
         if (destroyed) return;
         final int nx = Reciters.nextAvail(rc, n, 1);
-        if (whole && !singleOnly && nx > 0) {
-          Ui.toast(a, "الانتقال إلى سورة " + Surahs.NAMES[nx - 1]);
+        if (whole && !singleOnly && sleepAtEnd()) { }
+        else if (whole && !singleOnly && nx > 0) {
+          snack("الانتقال إلى سورة " + Surahs.NAMES[nx - 1]);
           PlaybackService.keepUntil = System.currentTimeMillis() + 20000; // keep the media service alive while the next surah loads
           a.ui.post(() -> { if (!destroyed) a.openSurah(nx, 1, true); });
         } else {
@@ -1766,7 +2325,7 @@ final class SurahScreen {
           mpReady = false;
           releasePlayer();
           playing = false;
-          Ui.toast(a, "تعذّر تشغيل السورة لهذا القارئ");
+          snack("تعذّر تشغيل السورة لهذا القارئ");
           updateBar();
           return true;
         }
@@ -1775,7 +2334,7 @@ final class SurahScreen {
         fullFailed = true;
         tSt = null;
         releasePlayer();
-        a.ui.post(() -> { if (!destroyed && playing) { Ui.toast(a, "تعذّر تشغيل السورة كاملة، سيُشغَّل آية آية"); play(); } });
+        a.ui.post(() -> { if (!destroyed && playing) { snack("تعذّر تشغيل السورة كاملة، سيُشغَّل آية آية"); play(); } });
         return true;
       });
       playing = true;
@@ -1784,7 +2343,7 @@ final class SurahScreen {
     } catch (Exception e) {
       NLog.add(a, "full-surah setup failed " + e);
       releasePlayer();
-      if (rc.builtin) { fullFailed = true; play(); } else { playing = false; Ui.toast(a, "تعذّر تشغيل السورة لهذا القارئ"); updateBar(); }
+      if (rc.builtin) { fullFailed = true; play(); } else { playing = false; snack("تعذّر تشغيل السورة لهذا القارئ"); updateBar(); }
     }
   }
 
@@ -1863,12 +2422,34 @@ final class SurahScreen {
   void setSleep(int m) {
     sleepMin = m;
     if (sleepRun != null) a.ui.removeCallbacks(sleepRun);
+    if (sleepTick != null) a.ui.removeCallbacks(sleepTick);
+    if (sleepTick != null) a.ui.removeCallbacks(sleepTick);
     sleepRun = null;
+    sleepTick = null;
+    sleepEndAt = sleepMin > 0 ? System.currentTimeMillis() + sleepMin * 60000L : 0;
     if (sleepMin > 0) {
-      sleepRun = () -> { if (destroyed) return; sleepMin = 0; if (playing) pause(); else updateBar(); Ui.toast(a, "انتهى مؤقت النوم"); };
+      sleepRun = () -> { if (destroyed) return; sleepMin = 0; sleepEndAt = 0; if (playing) pause(); else updateBar(); snack("انتهى مؤقت النوم"); };
       a.ui.postDelayed(sleepRun, sleepMin * 60000L);
+      sleepTick = new Runnable() {
+        public void run() {
+          if (destroyed || sleepMin <= 0) return;
+          updateBar();
+          a.ui.postDelayed(sleepTick, 20000);
+        }
+      };
+      a.ui.postDelayed(sleepTick, 20000);
     }
     updateBar();
+  }
+
+  /** Sleep timer "at the end of the surah": pause instead of advancing when the surah finishes. */
+  boolean sleepAtEnd() {
+    if (sleepMin != -1) return false;
+    sleepMin = 0;
+    sleepEndAt = 0;
+    if (playing) pause(); else updateBar();
+    snack("انتهى مؤقت النوم");
+    return true;
   }
 
   /** One branded option row: gold radio dot (checked = current) + label, full-row tap. */
@@ -1908,101 +2489,51 @@ final class SurahScreen {
     return box;
   }
 
-  /** Playback speed picker: the three speeds as a branded radio list. */
-  void speedDialog() {
-    final android.app.Dialog[] d = new android.app.Dialog[1];
-    LinearLayout box = dlgFrame(d, R.drawable.ic_speed, "سرعة التلاوة");
-    final String[] names = {"٠٫٨", "١", "١٫٢٥"};
-    final float[] vals = {0.8f, 1f, 1.25f};
+  /** Playback speed picker as a bottom sheet (sheetKind 3). */
+  void speedSheet() {
+    sheetKind = 3;
+    ensureSheet();
+    sheet.removeAllViews();
+    sheet.addView(handleView());
+    sheetTitle("سرعة التلاوة");
+    final String[] names = {"٠٫٧٥", "١", "١٫٢٥", "١٫٥"};
+    final float[] vals = {0.75f, 1f, 1.25f, 1.5f};
     for (int i = 0; i < vals.length; i++) {
       final float sv = vals[i];
-      box.addView(optRow(names[i], Math.abs(speed - sv) < 0.01f, () -> {
+      sheet.addView(optBarRow(names[i], Math.abs(speed - sv) < 0.01f, () -> {
         speed = sv;
         if (mp != null && mpReady && playing) applySpeed(mp);
         updateBar();
-        d[0].dismiss();
-      }));
+        closeSheet();
+      }), new LinearLayout.LayoutParams(-1, Ui.dp(52)));
     }
-    d[0].show();
+    View pad = new View(a);
+    sheet.addView(pad, new LinearLayout.LayoutParams(-1, Ui.dp(10)));
   }
 
-  /** Sleep timer picker: off / 15 / 30 / 60 minutes as a branded radio list. */
-  void sleepDialog() {
-    final android.app.Dialog[] d = new android.app.Dialog[1];
-    LinearLayout box = dlgFrame(d, R.drawable.ic_clock, "مؤقت النوم");
-    final String[] names = {"إيقاف", "١٥ دقيقة", "٣٠ دقيقة", "٦٠ دقيقة"};
-    final int[] vals = {0, 15, 30, 60};
+  /** Sleep timer picker as a bottom sheet (sheetKind 4): off / 15 / 30 / 60 minutes / at the end of the surah. */
+  void sleepSheet() {
+    sheetKind = 4;
+    ensureSheet();
+    sheet.removeAllViews();
+    sheet.addView(handleView());
+    sheetTitle("مؤقت النوم");
+    final String[] names = {"إيقاف", "١٥ دقيقة", "٣٠ دقيقة", "٦٠ دقيقة", "عند انتهاء السورة"};
+    final int[] vals = {0, 15, 30, 60, -1};
     for (int i = 0; i < vals.length; i++) {
       final int mv = vals[i];
-      box.addView(optRow(names[i], sleepMin == mv, () -> {
+      sheet.addView(optBarRow(names[i], sleepMin == mv, () -> {
         setSleep(mv);
-        Ui.toast(a, mv == 0 ? "مؤقت النوم: إيقاف" : "مؤقت النوم: " + Arabic.toAr(mv) + " دقيقة");
-        d[0].dismiss();
-      }));
+        snack(mv == 0 ? "مؤقت النوم: إيقاف" : mv == -1 ? "مؤقت النوم: عند انتهاء السورة" : "مؤقت النوم: " + Arabic.toAr(mv) + " دقيقة");
+        closeSheet();
+      }), new LinearLayout.LayoutParams(-1, Ui.dp(52)));
     }
-    d[0].show();
+    View pad = new View(a);
+    sheet.addView(pad, new LinearLayout.LayoutParams(-1, Ui.dp(10)));
   }
 
-  /** Saved bookmarks: jump to one, or remove it. */
-  void bookmarksDialog() {
-    final android.app.Dialog[] d = new android.app.Dialog[1];
-    LinearLayout box = dlgFrame(d, R.drawable.ic_bookmark_on, "العلامات المرجعية");
-    final LinearLayout rows = new LinearLayout(a);
-    rows.setOrientation(LinearLayout.VERTICAL);
-    final java.util.List<int[]> bms = a.store.bookmarks();
-    if (bms.size() > 5) {
-      android.widget.ScrollView sv = new android.widget.ScrollView(a);
-      sv.addView(rows);
-      box.addView(sv, new LinearLayout.LayoutParams(-1, Ui.dp(300)));
-    } else {
-      box.addView(rows);
-    }
-    if (bms.isEmpty()) {
-      TextView m = Ui.ui(a, "لا توجد علامات بعد. احفظ علامة من بطاقة الآية أثناء القراءة.", 14, Ui.sub(), false);
-      m.setGravity(Gravity.CENTER);
-      m.setLineSpacing(0, 1.3f);
-      m.setPadding(0, Ui.dp(10), 0, 0);
-      rows.addView(m);
-    } else {
-      for (final int[] b : bms) {
-        final LinearLayout r = new LinearLayout(a);
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(Ui.dp(4), Ui.dp(10), Ui.dp(4), Ui.dp(10));
-        r.addView(Ui.icon(a, R.drawable.ic_bookmark_on, 20, Ui.goldText()), new LinearLayout.LayoutParams(Ui.dp(20), Ui.dp(20)));
-        TextView t = Ui.tv(a, "سورة " + Surahs.NAMES[b[0] - 1] + " · الآية " + Arabic.toAr(b[1]), 15, Ui.text(), false);
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
-        tl.setMarginStart(Ui.dp(12));
-        r.addView(t, tl);
-        FrameLayout del = Ui.roundButton(a, R.drawable.ic_close, Ui.sub(), Ui.withAlpha(Ui.PRIMARY, 0.10f), 34, 16);
-        del.setContentDescription("إزالة العلامة");
-        del.setOnClickListener(v -> {
-          a.store.toggleBookmark(b[0], b[1]);
-          rows.removeView(r);
-          if (adapter != null) adapter.notifyDataSetChanged();
-          if (pager != null && pager.getVisibility() == View.VISIBLE) pager.refreshCurrent();
-        });
-        r.addView(del, new LinearLayout.LayoutParams(Ui.dp(34), Ui.dp(34)));
-        r.setClickable(true);
-        r.setOnClickListener(v -> {
-          d[0].dismiss();
-          if (b[0] == n) {
-            boolean was = playing;
-            cur = b[1] - 1;
-            save();
-            if (was) stop();
-            updateBar();
-            scrollToCur(false);
-            if (was) play(); else rowsChanged();
-          } else {
-            a.openSurah(b[0], b[1], false);
-          }
-        });
-        Ui.press(r);
-        rows.addView(r);
-      }
-    }
-    d[0].show();
-  }
+  /** Saved bookmarks now live on their own screen. */
+  void bookmarksDialog() { a.openBookmarks(); }
 
   // ---------- sheets (tafsir and reciter) ----------
   final java.util.Map<String, String[]> tafsirLocal = new java.util.HashMap<>();
@@ -2071,7 +2602,7 @@ final class SurahScreen {
     scrim = null;
     sheetAyah = -1;
     sheetStretch = null;
-    placeZenFab();
+    placePageLine();
     sh.animate().translationY(sh.getHeight()).setDuration(180).withEndAction(() -> body.removeView(sh)).start();
     sc.animate().alpha(0f).setDuration(180).withEndAction(() -> body.removeView(sc)).start();
     return true;
@@ -2104,7 +2635,7 @@ final class SurahScreen {
     body.addView(scrim, idx < 0 ? body.getChildCount() : idx, new FrameLayout.LayoutParams(-1, -1));
     body.addView(sheet, body.indexOfChild(player), new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
     player.setVisibility(View.GONE);
-    placeZenFab();
+    placePageLine();
     scrim.animate().alpha(1f).setDuration(180).start();
     sheet.setTranslationY(Ui.dp(300));
     sheet.animate().translationY(0f).setDuration(220).start();
@@ -2114,6 +2645,9 @@ final class SurahScreen {
     if (ayahs == null || k < 0 || k >= ayahs.length) return;
     sheetKind = 0;
     sheetAyah = k;
+    // keep the ayah visible above the sheet: in list mode glide it near the top first
+    if (!pageOn() && list != null && list.getAdapter() != null)
+      list.smoothScrollToPositionFromTop(k + (basmala ? 1 : 0), Ui.dp(12), 250);
     ensureSheet();
     final String ed = a.store.tafsirEd();
     if (!tafsirLocal.containsKey(ed)) loadTafsir(ed, null);
@@ -2138,6 +2672,8 @@ final class SurahScreen {
     final int cur0 = sheetAyah;
     FrameLayout pv = Ui.roundButton(a, R.drawable.ic_prev, Ui.onBar(), Ui.withAlpha(Ui.WHITE, 0.14f), 44);
     FrameLayout nx = Ui.roundButton(a, R.drawable.ic_next, Ui.onBar(), Ui.withAlpha(Ui.WHITE, 0.14f), 44);
+    pv.getChildAt(0).setScaleX(-1f);
+    nx.getChildAt(0).setScaleX(-1f);
     pv.setContentDescription("الآية السابقة");
     nx.setContentDescription("الآية التالية");
     // no coupling between the ayah position and previous/next: at the first ayah the previous
@@ -2246,7 +2782,7 @@ final class SurahScreen {
       if (!hasText) return;
       android.content.ClipboardManager cm = (android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
       cm.setPrimaryClip(android.content.ClipData.newPlainText("tafsir", copyText));
-      Ui.toast(a, "تم نسخ التفسير");
+      snack("تم نسخ التفسير");
       cp.setText("تم النسخ");
       android.graphics.drawable.Drawable ck = a.getDrawable(R.drawable.ic_check).mutate();
       ck.setTint(Ui.onBar());
@@ -2266,71 +2802,68 @@ final class SurahScreen {
     sheet.addView(bot);
   }
 
-  /** Reciter picker as a bottom sheet with the tafsir sheet's design. */
+  /** Reciter picker: title + count, timing-info button, full-width search, recent and favorite sections. */
   void pickReciter() {
     sheetKind = 1;
     ensureSheet();
     sheet.removeAllViews();
     sheet.addView(handleView());
-    // header: same height as the old title row; a compact search field sits beside the title inside it
+    // title row: title, count, timing info, expand
     TextView t = Ui.tv(a, "اختر القارئ", 22, Ui.onBar(), true);
-    t.setPadding(Ui.dp(20), Ui.dp(4), Ui.dp(20), Ui.dp(8));
+    t.setPadding(Ui.dp(20), Ui.dp(4), Ui.dp(10), Ui.dp(4));
     t.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-    final int hh = t.getMeasuredHeight();
-    t.setPadding(Ui.dp(20), Ui.dp(4), Ui.dp(10), Ui.dp(8));
+    final int hh = Math.max(t.getMeasuredHeight(), Ui.dp(38));
     LinearLayout head = new LinearLayout(a);
     head.setGravity(Gravity.CENTER_VERTICAL);
-    head.setClipChildren(true);
-    head.addView(t, new LinearLayout.LayoutParams(-2, -1));
+    head.addView(t, new LinearLayout.LayoutParams(-2, -2));
     final TextView cntTx = Ui.ui(a, "", 12, Ui.GOLD, true);
     cntTx.setMaxLines(1);
-    cntTx.setPadding(0, 0, Ui.dp(10), 0);
     head.addView(cntTx, new LinearLayout.LayoutParams(-2, -2));
-    final android.widget.EditText et = new android.widget.EditText(a);
-    et.setHint("ابحث عن قارئ");
-    et.setHintTextColor(Ui.onBarSub());
-    et.setTextColor(Ui.onBar());
-    et.setTextSize(14);
-    et.setTypeface(t.getTypeface());
-    et.setSingleLine(true);
-    et.setMinHeight(0);
-    et.setMinimumHeight(0);
-    et.setMinWidth(0);
-    et.setMinimumWidth(0);
-    et.setIncludeFontPadding(false);
-    et.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
-    et.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-    et.setPadding(Ui.dp(12), 0, Ui.dp(12), 0);
-    et.setBackground(Ui.rect(Ui.withAlpha(Ui.WHITE, 0.10f), 14, 0, 0));
-    int eh = Math.min(Ui.dp(32), Math.max(Ui.dp(24), hh - Ui.dp(12)));
-    LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(0, eh, 1f);
-    elp.setMarginEnd(Ui.dp(8));
-    head.addView(et, elp);
+    head.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
+    final FrameLayout inf = Ui.roundButton(a, R.drawable.ic_info, Ui.onBarSub(), Ui.withAlpha(Ui.WHITE, 0.10f), 30);
+    inf.setContentDescription("أنواع التوقيت");
+    inf.setOnClickListener(v -> timingSheet());
+    LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(Ui.dp(30), Ui.dp(30));
+    ilp.setMarginEnd(Ui.dp(8));
+    head.addView(inf, ilp);
     final FrameLayout exp = Ui.roundButton(a, R.drawable.ic_up, Ui.onBarSub(), Ui.withAlpha(Ui.WHITE, 0.10f), 30);
     exp.setContentDescription("تكبير القائمة");
     LinearLayout.LayoutParams xlp = new LinearLayout.LayoutParams(Ui.dp(30), Ui.dp(30));
     xlp.setMarginEnd(Ui.dp(20));
     head.addView(exp, xlp);
     sheet.addView(head, new LinearLayout.LayoutParams(-1, hh));
-    // pinned legend strip: what the two timing icons mean, always visible
-    LinearLayout lg = new LinearLayout(a);
-    lg.setGravity(Gravity.CENTER_VERTICAL);
-    lg.setPadding(Ui.dp(12), 0, Ui.dp(12), 0);
-    lg.setBackground(Ui.rect(Ui.withAlpha(Ui.WHITE, 0.10f), 12, 0, 0));
-    lg.addView(Ui.icon(a, R.drawable.ic_exact, 16, Ui.GOLD), new LinearLayout.LayoutParams(Ui.dp(16), Ui.dp(16)));
-    TextView l1 = Ui.ui(a, "توقيت دقيق للآيات", 13, Ui.onBar(), false);
-    l1.setPadding(Ui.dp(6), 0, Ui.dp(16), 0);
-    lg.addView(l1);
-    lg.addView(Ui.icon(a, R.drawable.ic_clock, 16, Ui.onBarSub()), new LinearLayout.LayoutParams(Ui.dp(16), Ui.dp(16)));
-    TextView l2 = Ui.ui(a, "توقيت تقديري", 13, Ui.onBar(), false);
-    l2.setPadding(Ui.dp(6), 0, 0, 0);
-    lg.addView(l2);
-    LinearLayout.LayoutParams lgp = new LinearLayout.LayoutParams(-1, Ui.dp(32));
-    lgp.setMargins(Ui.dp(20), Ui.dp(2), Ui.dp(20), Ui.dp(6));
-    sheet.addView(lg, lgp);
+    // full-width search row with an icon and a clear button
+    FrameLayout sb = new FrameLayout(a);
+    sb.setBackground(Ui.rect(Ui.withAlpha(Ui.WHITE, 0.10f), 14, 0, 0));
+    android.widget.ImageView sic = Ui.icon(a, R.drawable.ic_search, 18, Ui.onBarSub());
+    FrameLayout.LayoutParams sil = new FrameLayout.LayoutParams(Ui.dp(18), Ui.dp(18), Gravity.CENTER_VERTICAL | Gravity.START);
+    sil.setMarginStart(Ui.dp(14));
+    sb.addView(sic, sil);
+    final android.widget.EditText et = new android.widget.EditText(a);
+    et.setHint("ابحث عن قارئ");
+    et.setHintTextColor(Ui.onBarSub());
+    et.setTextColor(Ui.onBar());
+    et.setTextSize(15);
+    et.setSingleLine(true);
+    et.setIncludeFontPadding(false);
+    et.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+    et.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+    et.setBackground(null);
+    et.setPadding(Ui.dp(42), 0, Ui.dp(42), 0);
+    sb.addView(et, new FrameLayout.LayoutParams(-1, Ui.dp(48)));
+    final FrameLayout clr = Ui.roundButton(a, R.drawable.ic_close, Ui.onBarSub(), 0, 30);
+    clr.setContentDescription("مسح البحث");
+    clr.setVisibility(View.GONE);
+    FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(Ui.dp(30), Ui.dp(30), Gravity.CENTER_VERTICAL | Gravity.END);
+    clp.setMarginEnd(Ui.dp(9));
+    sb.addView(clr, clp);
+    clr.setOnClickListener(v -> et.setText(""));
+    LinearLayout.LayoutParams sbl = new LinearLayout.LayoutParams(-1, Ui.dp(48));
+    sbl.setMargins(Ui.dp(20), 0, Ui.dp(20), Ui.dp(6));
+    sheet.addView(sb, sbl);
     // list: fixed to the old 5-row height, so the sheet keeps its size; the rows scroll inside it
     final Ui.MaxHScroll sv = new Ui.MaxHScroll(a);
-    final int legH = Ui.dp(40);
+    final int legH = Ui.dp(58);
     final int collH = Math.min(Ui.dp(5 * 54 + 16) + bottomInset - legH, sheetCap(Ui.dp(28 + 48 + 16) + legH + bottomInset));
     final int expH = Math.max(collH, Math.round(body.getHeight() * 0.92f) - Ui.dp(28) - hh - legH);
     sv.maxPx = expH;
@@ -2371,12 +2904,40 @@ final class SurahScreen {
       col.removeAllViews();
       String q = et.getText().toString();
       boolean searching = !q.trim().isEmpty();
+      clr.setVisibility(searching ? View.VISIBLE : View.GONE);
       cntTx.setText(Arabic.toAr(Reciters.groups(a, q).size()) + " قارئ");
       int extra = Reciters.extra(a);
       if (extra == 0) {
         TextView nt = Ui.ui(a, Reciters.status.isEmpty() ? "جارٍ تحميل بقية القرّاء من mp3quran.net…" : "تعذّر تحميل قائمة القرّاء، تحقق من الاتصال", 13, Ui.onBarSub(), false);
         nt.setPadding(Ui.dp(8), Ui.dp(6), Ui.dp(8), Ui.dp(6));
         col.addView(nt);
+      }
+      final java.util.Map<String, Reciters.R> byId = new java.util.HashMap<>();
+      for (java.util.List<Reciters.R> g : Reciters.groups(a, "")) for (Reciters.R r : g) byId.put(r.id, r);
+      if (!searching) {
+        // recent picks (up to 3)
+        int added = 0;
+        boolean hdrAdded = false;
+        for (String id : a.store.recentReciters()) {
+          if (added >= 3) break;
+          final Reciters.R r = byId.get(id);
+          if (r == null) continue;
+          if (!hdrAdded) { col.addView(secLabel("الأخيرة")); hdrAdded = true; }
+          boolean on = r.id.equals(a.store.reciter());
+          col.addView(recRow(r.mname.isEmpty() ? r.rname : r.rname + " · " + r.mname, on, r.exact(), on ? 1 : 0, 0, false, r.id, v -> pickRec(r, et)), new LinearLayout.LayoutParams(-1, Ui.dp(52)));
+          added++;
+        }
+        // favorites
+        final java.util.Set<String> favs = a.store.favReciters();
+        if (!favs.isEmpty()) {
+          hdrAdded = false;
+          for (java.util.List<Reciters.R> g : Reciters.groups(a, "")) for (final Reciters.R r : g) {
+            if (!favs.contains(r.id)) continue;
+            if (!hdrAdded) { col.addView(secLabel("المفضلة")); hdrAdded = true; }
+            boolean on = r.id.equals(a.store.reciter());
+            col.addView(recRow(r.mname.isEmpty() ? r.rname : r.rname + " · " + r.mname, on, r.exact(), on ? 1 : 0, 0, false, r.id, v -> pickRec(r, et)), new LinearLayout.LayoutParams(-1, Ui.dp(52)));
+          }
+        }
       }
       View selView = null;
       int shown = 0;
@@ -2388,11 +2949,11 @@ final class SurahScreen {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         if (g.size() == 1) {
-          box.addView(recRow(gname, selIn, g.get(0).exact(), selIn ? 1 : 0, 0, false, v -> pickRec(g.get(0), et)), new LinearLayout.LayoutParams(-1, Ui.dp(52)));
+          box.addView(recRow(gname, selIn, g.get(0).exact(), selIn ? 1 : 0, 0, false, g.get(0).id, v -> pickRec(g.get(0), et)), new LinearLayout.LayoutParams(-1, Ui.dp(52)));
         } else {
           final boolean isOpen = searching || open.contains(gname);
           boolean anyExact = g.get(0).exact();
-          box.addView(recRow(gname, selIn, anyExact, selIn ? 1 : (isOpen ? 3 : 2), 0, false, v -> {
+          box.addView(recRow(gname, selIn, anyExact, selIn ? 1 : (isOpen ? 3 : 2), 0, false, null, v -> {
             if (!open.remove(gname)) { open.clear(); open.add(gname); }
             final int y = sv.getScrollY();
             fill[0].run();
@@ -2401,7 +2962,7 @@ final class SurahScreen {
           if (isOpen) for (final Reciters.R r : g) {
             boolean on = r.id.equals(a.store.reciter());
             String lbl = r.mname.isEmpty() ? "الرواية الافتراضية" : r.mname;
-            box.addView(recRow(lbl, on, r.exact(), on ? 1 : 0, 22, true, v -> pickRec(r, et)), new LinearLayout.LayoutParams(-1, -2));
+            box.addView(recRow(lbl, on, r.exact(), on ? 1 : 0, 22, true, r.id, v -> pickRec(r, et)), new LinearLayout.LayoutParams(-1, -2));
           }
         }
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
@@ -2423,8 +2984,8 @@ final class SurahScreen {
     };
     fill[0].run();
     et.addTextChangedListener(new android.text.TextWatcher() {
-      public void beforeTextChanged(CharSequence s, int st, int c, int af) { }
-      public void onTextChanged(CharSequence s, int st, int b, int c) { }
+      public void beforeTextChanged(CharSequence s2, int st, int c, int af) { }
+      public void onTextChanged(CharSequence s2, int st, int b, int c) { }
       public void afterTextChanged(android.text.Editable e) { sv.scrollTo(0, 0); fill[0].run(); }
     });
     et.setOnEditorActionListener((v, id, ev) -> { hideKb(et); return true; });
@@ -2436,6 +2997,42 @@ final class SurahScreen {
     }
   }
 
+  /** Timing types explainer (sheetKind 6). */
+  void timingSheet() {
+    sheetKind = 6;
+    ensureSheet();
+    sheet.removeAllViews();
+    sheet.addView(handleView());
+    sheetTitle("أنواع التوقيت");
+    sheet.addView(timingRow(R.drawable.ic_exact, Ui.GOLD, "توقيت دقيق", "مواضع الآيات مسجّلة بدقة لهذا القارئ، فيتبع التحديد والانتقال الصوت بدقة"));
+    sheet.addView(timingRow(R.drawable.ic_clock, Ui.onBarSub(), "توقيت تقديري", "لا تتوفر مواضع دقيقة لهذا القارئ، فتُقدَّر الآيات تلقائياً وقد يختلف التتبع قليلاً"));
+    View pad = new View(a);
+    sheet.addView(pad, new LinearLayout.LayoutParams(-1, Ui.dp(14)));
+  }
+
+  LinearLayout timingRow(int icon, int tint, String title, String desc) {
+    LinearLayout r = new LinearLayout(a);
+    r.setGravity(Gravity.TOP);
+    r.setPadding(Ui.dp(20), Ui.dp(10), Ui.dp(20), Ui.dp(2));
+    r.addView(Ui.icon(a, icon, 20, tint), new LinearLayout.LayoutParams(Ui.dp(20), Ui.dp(20)));
+    LinearLayout tc = new LinearLayout(a);
+    tc.setOrientation(LinearLayout.VERTICAL);
+    tc.setPadding(Ui.dp(12), 0, 0, 0);
+    tc.addView(Ui.ui(a, title, 15, Ui.onBar(), true));
+    TextView d = Ui.ui(a, desc, 13, Ui.onBarSub(), false);
+    d.setLineSpacing(0, 1.35f);
+    tc.addView(d);
+    r.addView(tc, new LinearLayout.LayoutParams(0, -2, 1f));
+    return r;
+  }
+
+  /** Small gold section label inside the reciter list. */
+  TextView secLabel(String tx) {
+    TextView v = Ui.ui(a, tx, 13, Ui.GOLD, true);
+    v.setPadding(Ui.dp(8), Ui.dp(10), Ui.dp(8), Ui.dp(4));
+    return v;
+  }
+
   /** Animate the reciter list height between its collapsed and expanded sizes. */
   void animSheetListH(final View sv, int to) {
     android.animation.ValueAnimator va = android.animation.ValueAnimator.ofInt(sv.getLayoutParams().height, to);
@@ -2444,30 +3041,49 @@ final class SurahScreen {
     va.start();
   }
 
-  /** One row of the reciter sheet, same look as before. ind: 0 radio, 1 check, 2 chevron down, 3 chevron up. */
-  LinearLayout recRow(String label, boolean on, boolean exact, int ind, int indentDp, boolean wrap, View.OnClickListener click) {
+  /** One row of the reciter sheet. ind: 0 radio, 1 selected (gold radio), 2 chevron down, 3 chevron up.
+   *  Estimated reciters carry a clock icon (see the ⓘ explainer); rid != null adds a favorite star. */
+  LinearLayout recRow(String label, boolean on, boolean exact, int ind, int indentDp, boolean wrap, final String rid, View.OnClickListener click) {
     LinearLayout r = new LinearLayout(a);
     r.setGravity(Gravity.CENTER_VERTICAL);
     r.setPadding(Ui.dp(16 + indentDp), wrap ? Ui.dp(6) : 0, Ui.dp(14), wrap ? Ui.dp(6) : 0);
     if (wrap) r.setMinimumHeight(Ui.dp(48));
     r.setBackground(Ui.rect(on ? Ui.withAlpha(Ui.WHITE, 0.08f) : Color.TRANSPARENT, 14, on ? Ui.GOLD_LINE : 0, on ? 1 : 0));
+    if (ind <= 1) {
+      View rd = new View(a);
+      android.graphics.drawable.GradientDrawable rg = new android.graphics.drawable.GradientDrawable();
+      rg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+      rg.setColor(on ? Ui.GOLD : Color.TRANSPARENT);
+      rg.setStroke(Ui.dp(2), on ? Ui.GOLD : Ui.withAlpha(Ui.WHITE, 0.45f));
+      rd.setBackground(rg);
+      LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(Ui.dp(18), Ui.dp(18));
+      rl.setMarginEnd(Ui.dp(12));
+      r.addView(rd, rl);
+    }
     TextView nm = Ui.tv(a, label, wrap ? 16 : 18, Ui.onBar(), on);
     if (wrap) nm.setMaxLines(3); else nm.setMaxLines(1);
     nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
     r.addView(nm, new LinearLayout.LayoutParams(0, -2, 1f));
-    LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(Ui.dp(16), Ui.dp(16));
-    bl.setMarginStart(Ui.dp(8));
-    bl.setMarginEnd(Ui.dp(8));
-    android.widget.ImageView bd = Ui.icon(a, exact ? R.drawable.ic_exact : R.drawable.ic_clock, 16, exact ? Ui.GOLD : Ui.onBarSub());
-    bd.setContentDescription(exact ? "توقيت دقيق" : "توقيت تقريبي");
-    r.addView(bd, bl);
-    if (ind == 1) r.addView(Ui.icon(a, R.drawable.ic_check, 24, Ui.GOLD), new LinearLayout.LayoutParams(Ui.dp(24), Ui.dp(24)));
-    else if (ind >= 2) r.addView(Ui.icon(a, ind == 2 ? R.drawable.ic_down : R.drawable.ic_up, 24, Ui.onBarSub()), new LinearLayout.LayoutParams(Ui.dp(24), Ui.dp(24)));
-    else {
-      View rd = new View(a);
-      rd.setBackground(Ui.oval(Color.TRANSPARENT, Ui.onBarSub(), 2f));
-      r.addView(rd, new LinearLayout.LayoutParams(Ui.dp(22), Ui.dp(22)));
+    if (!exact) {
+      android.widget.ImageView bd = Ui.icon(a, R.drawable.ic_clock, 16, Ui.onBarSub());
+      bd.setContentDescription("توقيت تقديري");
+      LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(Ui.dp(16), Ui.dp(16));
+      bl.setMarginStart(Ui.dp(8));
+      bl.setMarginEnd(Ui.dp(8));
+      r.addView(bd, bl);
     }
+    if (rid != null) {
+      final FrameLayout star = Ui.roundButton(a, R.drawable.ic_star, a.store.favReciters().contains(rid) ? Ui.GOLD : Ui.withAlpha(Ui.WHITE, 0.35f), 0, 30);
+      star.setContentDescription("مفضلة");
+      star.setOnClickListener(v -> {
+        boolean f = a.store.toggleFavReciter(rid);
+        ((android.widget.ImageView) star.getChildAt(0)).setColorFilter(f ? Ui.GOLD : Ui.withAlpha(Ui.WHITE, 0.35f));
+      });
+      LinearLayout.LayoutParams stl = new LinearLayout.LayoutParams(Ui.dp(30), Ui.dp(30));
+      stl.setMarginStart(Ui.dp(4));
+      r.addView(star, stl);
+    }
+    if (ind >= 2) r.addView(Ui.icon(a, ind == 2 ? R.drawable.ic_down : R.drawable.ic_up, 24, Ui.onBarSub()), new LinearLayout.LayoutParams(Ui.dp(24), Ui.dp(24)));
     r.setClickable(true);
     r.setOnClickListener(click);
     Ui.press(r);
@@ -2476,6 +3092,7 @@ final class SurahScreen {
 
   void pickRec(Reciters.R rc, View et) {
     a.store.setReciter(rc.id);
+    a.store.pushRecentReciter(rc.id);
     renderDl();
     urls = null;
     tSt = null;
@@ -2488,6 +3105,7 @@ final class SurahScreen {
     hideKb(et);
     closeSheet();
     updateBar();
+    snack("تم تغيير القارئ إلى " + rc.rname);
     if (was) play();
   }
 
@@ -2505,6 +3123,7 @@ final class SurahScreen {
     if (live == this) live = null;
     a.ui.postDelayed(PlaybackService::stopIfIdle, 800);
     if (sleepRun != null) a.ui.removeCallbacks(sleepRun);
+    if (sleepTick != null) a.ui.removeCallbacks(sleepTick);
     a.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     try {
       if (netCb != null) ((android.net.ConnectivityManager) a.getSystemService(android.content.Context.CONNECTIVITY_SERVICE)).unregisterNetworkCallback((android.net.ConnectivityManager.NetworkCallback) netCb);

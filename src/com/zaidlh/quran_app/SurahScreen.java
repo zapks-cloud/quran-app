@@ -1175,7 +1175,9 @@ final class SurahScreen {
       v.setWidth(textW);
       int avail = vh - w.getPaddingTop() - w.getPaddingBottom();
       float sc;
-      if (Mushaf.pageCount(n) <= 1) {
+      // every page is fitted on its own to fill the screen (no uniform size across pages), computed
+      // once against the locked fit height so showing or hiding the overlays never reflows it
+      if (true) {
         // small surah (fits on one mushaf page, like al-Fatiha and the short closing surahs):
         // exempt from the constant size, its text scales to fill the page as before
         float lo = 0.3f, hi = 2.5f;

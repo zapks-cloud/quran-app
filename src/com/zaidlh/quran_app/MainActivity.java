@@ -1115,6 +1115,16 @@ public class MainActivity extends Activity {
     surah.root.animate().alpha(1f).translationY(0f).setDuration(240).start();
   }
 
+  /** Opens a surah with no entrance animation (page swipe across a surah boundary). */
+  void openSurahSilent(int n, int ayah, boolean autoplay) {
+    boolean z = surah != null && surah.zen;
+    if (surah != null) { surah.destroy(); surah = null; }
+    surah = new SurahScreen(this, n, ayah, autoplay);
+    set(surah.root);
+    bars(Ui.barSolid());
+    if (z) surah.setZen(true);
+  }
+
   void closeSurah() {
     if (surah != null) { surah.destroy(); surah = null; }
     showShell();

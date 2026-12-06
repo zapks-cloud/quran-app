@@ -478,6 +478,10 @@ final class Ui {
 
   /** Branded confirm: optional gold emblem, ornament divider, OK and cancel. */
   static void confirm(final android.app.Activity a, int iconRes, final String title, String msg, String okLabel, String cancelLabel, final Runnable ok) {
+    confirm(a, iconRes, title, msg, okLabel, cancelLabel, ok, null);
+  }
+
+  static void confirm(final android.app.Activity a, int iconRes, final String title, String msg, String okLabel, String cancelLabel, final Runnable ok, final Runnable onCancel) {
     LinearLayout box = dlgCard(a);
     box.setGravity(Gravity.CENTER_HORIZONTAL);
     if (iconRes != 0) box.addView(emblem(a, iconRes), new LinearLayout.LayoutParams(dp(60), dp(60)));
@@ -500,8 +504,10 @@ final class Ui {
     row.addView(no, bl);
     box.addView(row);
     final android.app.Dialog d = dlg(a, box, 300);
-    y.setOnClickListener(x -> { d.dismiss(); ok.run(); });
+    final boolean[] done = {false};
+    y.setOnClickListener(x -> { done[0] = true; d.dismiss(); ok.run(); });
     no.setOnClickListener(x -> d.dismiss());
+    d.setOnDismissListener(x -> { if (!done[0] && onCancel != null) onCancel.run(); });
     d.show();
   }
 

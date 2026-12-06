@@ -34,6 +34,7 @@ final class SurahScreen {
   final LinearLayout root;
   ListView list;
   TextView status, reciterTx, errorView, miniStatus;
+  TextView hdrTitle, hdrNo, hdrType, hdrCount, fullTitle;
   FrameLayout repeatB, speedB, sleepB, dlB;
   TextView dlProg;
   LinearLayout reciterBtn;
@@ -162,6 +163,7 @@ final class SurahScreen {
     bkl.setMarginEnd(Ui.dp(12));
     hr.addView(back, bkl);
     TextView title = Ui.tv(a, "سورة " + Surahs.NAMES[n - 1], 21, Ui.onBar(), true);
+    hdrTitle = title;
     title.setGravity(Gravity.CENTER);
     hr.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     FrameLayout bmBtn = Ui.roundButton(a, R.drawable.ic_bookmark, Ui.onBar(), Ui.withAlpha(Ui.WHITE, 0.14f), 40, 20);
@@ -192,6 +194,7 @@ final class SurahScreen {
     info.addView(p1, pl);
     info.addView(p2, pl);
     info.addView(p3, pl);
+    hdrNo = p1; hdrType = p2; hdrCount = p3;
     head.addView(info);
     head.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> placeZenFab());
     root.addView(head);
@@ -225,6 +228,12 @@ final class SurahScreen {
       }
       public void onPage(int index) { updateBackFab(); }
       public void onUserTouch() { userScrollAt = System.currentTimeMillis(); }
+      public View edge(boolean forward) {
+        int m = forward ? n + 1 : n - 1;
+        return m < 1 || m > 114 ? null : ghostPage(m, !forward);
+      }
+      public void cross(boolean forward) { crossSurah(forward); }
+      public void peek(int dir) { peekInfo(dir); }
     });
     pager.setBackgroundColor(0xFFF6EDDA);
     pager.setVisibility(View.GONE);
@@ -314,7 +323,8 @@ final class SurahScreen {
     top.setGravity(Gravity.CENTER_VERTICAL);
     LinearLayout tcol = new LinearLayout(a);
     tcol.setOrientation(LinearLayout.VERTICAL);
-    tcol.addView(Ui.tv(a, "سورة " + Surahs.NAMES[n - 1], 15, Ui.onBar(), true));
+    fullTitle = Ui.tv(a, "سورة " + Surahs.NAMES[n - 1], 15, Ui.onBar(), true);
+    tcol.addView(fullTitle);
     LinearLayout srow = new LinearLayout(a);
     srow.setGravity(Gravity.CENTER_VERTICAL);
     status = Ui.ui(a, "", 12, Ui.onBarSub(), false);
@@ -649,6 +659,40 @@ final class SurahScreen {
   int curPageIndex() {
     if (Mushaf.starts == null || ayahs == null) return 0;
     return Math.max(0, Math.min(Mushaf.pageCount(n) - 1, Mushaf.pageOf(n, cur + 1) - Mushaf.firstPage(n)));
+  }
+
+  /** Swiping past the first or last page of the surah continues into the neighbouring surah, like turning the page of a printed mushaf. */
+  /** While dragging past the end of the surah, once the neighbouring page is the one mostly shown the header and
+   *  player show that surah's info; dir 0 restores this surah. */
+  void peekInfo(int dir) {
+    int m = dir == 0 ? n : (dir > 0 ? n + 1 : n - 1);
+    if (m < 1 || m > 114) return;
+    String nm = "سورة " + Surahs.NAMES[m - 1];
+    hdrTitle.setText(nm);
+    hdrNo.setText("سورة رقم " + Arabic.toAr(m));
+    hdrType.setText(Surahs.MAKKI[m - 1] ? "مكية" : "مدنية");
+    hdrCount.setText(Arabic.ayahCount(Surahs.AYAHS[m - 1]));
+    miniStatus.setText(nm);
+    fullTitle.setText(nm);
+  }
+
+  void crossSurah(boolean forward) {
+    int m = forward ? n + 1 : n - 1;
+    if (m < 1 || m > 114) return;
+    int ay = 1;
+    if (!forward) {
+      int lp = Mushaf.firstPage(m) + Mushaf.pageCount(m) - 1;
+      ay = Math.max(1, Mushaf.firstOnPage(m, lp));
+    }
+    final int fm = m, fay = ay;
+    final boolean wasPlaying = playing;
+    String nm = Surahs.NAMES[m - 1];
+    String msg = wasPlaying
+        ? "ستنتقل إلى سورة " + nm + ".\nسيتوقف الصوت الحالي، وتبدأ تلاوة السورة التالية."
+        : "ستنتقل إلى سورة " + nm + ".";
+    Ui.confirm(a, R.drawable.ic_book, "الانتقال إلى سورة جديدة", msg, "انتقال", "إلغاء",
+        () -> a.openSurahSilent(fm, fay, wasPlaying),
+        () -> { if (pager != null) pager.snapBack(); });
   }
 
   void updateBackFab() {
@@ -1052,7 +1096,19 @@ final class SurahScreen {
     @Override public boolean performClick() { super.performClick(); return true; }
   }
 
-  View pageRow(final int page) {
+  View pageRow(final int page) { return pageRowFor(n, ayahs, basmala, true, page); }
+
+  /** Static (non-interactive) page of another surah, read from the bundled text: the neighbour shown while
+   *  dragging past the first or last page, so the mushaf reads as one continuous book. */
+  View ghostPage(int surah, boolean last) {
+    try {
+      String[] t = a.api.surahText(surah);
+      int p = last ? Mushaf.firstPage(surah) + Mushaf.pageCount(surah) - 1 : Mushaf.firstPage(surah);
+      return pageRowFor(surah, t, surah != 1 && surah != 9, false, p);
+    } catch (Exception e) { return null; }
+  }
+
+  View pageRowFor(final int n, final String[] ayahs, final boolean basmala, final boolean live, final int page) {
     final int PAGE_BG = 0xFFF6EDDA, PAGE_TX = 0xFF2B2118, PAGE_GOLD = 0xFF8A6D1F;
     final int g0 = Mushaf.globalAyah(n, 1);
     final int g1 = Mushaf.globalAyah(n, Surahs.AYAHS[n - 1]);
@@ -1102,7 +1158,7 @@ final class SurahScreen {
       int st = ssb.length();
       ssb.append(ayahs[k]);
       int en = ssb.length();
-      ssb.setSpan(new ClickableSpan() {
+      if (live) ssb.setSpan(new ClickableSpan() {
         @Override public void onClick(View v) {
           if (cur == kk) { ayahMenu(kk); return; }
           cur = kk;
@@ -1116,7 +1172,7 @@ final class SurahScreen {
           ds.setTypeface(Ui.amiri);
         }
       }, st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-      if (k == cur) {
+      if (live && k == cur) {
         boolean np = playing && playingIdx == k;
         ssb.setSpan(new BackgroundColorSpan(np ? 0x73E9C349 : 0x4DE9C349), st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
       }

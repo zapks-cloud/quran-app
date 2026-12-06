@@ -25,6 +25,12 @@ final class PagePager extends ViewGroup {
     void onPage(int index);
     /** Called when the user starts touching/dragging (pauses playback auto-follow). */
     void onUserTouch();
+    /** Static page of the neighbouring surah past the first (forward=false) or last (forward=true) page; null at the ends of the book. */
+    View edge(boolean forward);
+    /** The user turned the page past the end of this surah: continue into the neighbouring one. */
+    void cross(boolean forward);
+    /** Which surah's info the overlays show while dragging past an end: 0 this surah, +1 next, -1 previous. */
+    void peek(int dir);
   }
 
   private final Host host;
@@ -86,7 +92,12 @@ final class PagePager extends ViewGroup {
     removeAllViews();
     for (int k = -1; k <= 1; k++) {
       int idx = cur - k; // position k*w holds page cur-k (RTL: next page on the left)
-      if (idx < 0 || idx >= host.count()) { views[k + 1] = null; continue; }
+      if (idx < 0 || idx >= host.count()) {
+        View e = host.edge(idx >= host.count());
+        views[k + 1] = e;
+        if (e != null) addView(e, new LayoutParams(-1, -1));
+        continue;
+      }
       views[k + 1] = host.page(idx, null);
       addView(views[k + 1], new LayoutParams(-1, -1));
     }
@@ -131,12 +142,29 @@ final class PagePager extends ViewGroup {
     }
   }
 
+  private boolean held;   // the neighbouring surah's page is fully shown while the confirm dialog is open
+  /** The user declined the crossing: slide back to this surah's page. */
+  void snapBack() {
+    held = false;
+    scroller.startScroll(Math.round(dragDx), 0, -Math.round(dragDx), 0, 220);
+    settling = true;
+    settleDir = 0;
+    postInvalidateOnAnimation();
+  }
+  private int peeked;
   private void applyOffset() {
+    int want = 0;
+    if (getWidth() > 0 && Math.abs(dragDx) > getWidth() / 2f) {
+      if (dragDx > 0 && cur + 1 >= host.count()) want = 1;
+      else if (dragDx < 0 && cur - 1 < 0) want = -1;
+    }
+    if (want != peeked) { peeked = want; host.peek(want); }
     for (View v : views) if (v != null) v.setTranslationX(dragDx);
     invalidate();
   }
 
   @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+    if (held) return true;
     if (host.count() == 0) return false;
     switch (e.getActionMasked()) {
       case MotionEvent.ACTION_DOWN:
@@ -150,7 +178,7 @@ final class PagePager extends ViewGroup {
         float dx = e.getX() - downX, dy = e.getY() - downY;
         if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.2f) {
           // only start a horizontal drag when a page exists in that direction
-          if ((dx > 0 && cur < host.count() - 1) || (dx < 0 && cur > 0)) {
+          if ((dx > 0 && views[0] != null) || (dx < 0 && views[2] != null)) {
             dragging = true;
             maybeTap = false;
             return true;
@@ -164,6 +192,7 @@ final class PagePager extends ViewGroup {
   }
 
   @Override public boolean onTouchEvent(MotionEvent e) {
+    if (held) return true;
     if (vt == null) vt = VelocityTracker.obtain();
     vt.addMovement(e);
     int w = getWidth();
@@ -179,8 +208,8 @@ final class PagePager extends ViewGroup {
       case MotionEvent.ACTION_MOVE:
         if (!dragging) break;
         dragDx = e.getX() - downX;
-        if (dragDx > 0 && cur >= host.count() - 1) dragDx = 0;
-        if (dragDx < 0 && cur <= 0) dragDx = 0;
+        if (dragDx > 0 && views[0] == null) dragDx = 0;
+        if (dragDx < 0 && views[2] == null) dragDx = 0;
         applyOffset();
         return true;
       case MotionEvent.ACTION_UP:
@@ -193,8 +222,8 @@ final class PagePager extends ViewGroup {
         vt = null;
         settleDir = 0;
         if (e.getActionMasked() == MotionEvent.ACTION_UP) {
-          if ((vx < -minFling || dragDx < -w * 0.38f) && cur > 0) settleDir = -1;
-          else if ((vx > minFling || dragDx > w * 0.38f) && cur < host.count() - 1) settleDir = 1;
+          if ((vx < -minFling || dragDx < -w * 0.38f) && views[2] != null) settleDir = -1;
+          else if ((vx > minFling || dragDx > w * 0.38f) && views[0] != null) settleDir = 1;
         }
         int target = settleDir * w;
         scroller.startScroll(Math.round(dragDx), 0, Math.round(target - dragDx), 0, 220);
@@ -214,8 +243,16 @@ final class PagePager extends ViewGroup {
       settling = false;
       dragDx = 0;
       if (settleDir != 0) {
-        cur += settleDir;
+        int dir = settleDir;
         settleDir = 0;
+        if (cur + dir < 0 || cur + dir >= host.count()) {
+          dragDx = dir * getWidth();
+          applyOffset();
+          held = true;
+          host.cross(dir > 0);
+          return;
+        }
+        cur += dir;
         rebuild();
         layoutChildren();
         applyOffset();

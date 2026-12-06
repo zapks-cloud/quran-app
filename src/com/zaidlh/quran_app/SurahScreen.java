@@ -1319,10 +1319,15 @@ final class SurahScreen {
             hlPaint.setColor(((int) (hs[0].alpha * prog) << 24) | 0xE9C349);
             int l0 = lay.getLineForOffset(st);
             int l1 = lay.getLineForOffset(Math.max(st, en - 1));
+            boolean enWrapped = lay.getLineForOffset(Math.min(en, text.length() - 1)) > l1;
             float pad = Ui.dp(3), rad = Ui.dp(6);
             for (int ln = l0; ln <= l1 && ln < lay.getLineCount(); ln++) {
-              float ls = ln == l0 ? lay.getPrimaryHorizontal(st) : lay.getLineLeft(ln);
-              float re = ln == l1 ? lay.getPrimaryHorizontal(en) : lay.getLineRight(ln);
+              // direction-aware edges: for an RTL line the reading run starts at getLineRight and ends at getLineLeft
+              boolean rtl = lay.getParagraphDirection(ln) == Layout.DIR_RIGHT_TO_LEFT;
+              float ls = ln == l0 ? lay.getPrimaryHorizontal(st) : (rtl ? lay.getLineRight(ln) : lay.getLineLeft(ln));
+              float re;
+              if (ln == l1 && !enWrapped) re = lay.getPrimaryHorizontal(en);
+              else re = rtl ? lay.getLineLeft(ln) : lay.getLineRight(ln);
               canvas.drawRoundRect(Math.min(ls, re) - pad, lay.getLineTop(ln) + Ui.dp(2), Math.max(ls, re) + pad, lay.getLineBottom(ln) - Ui.dp(1), rad, rad, hlPaint);
             }
             if (prog < 1f) postInvalidateOnAnimation();
@@ -1491,7 +1496,10 @@ final class SurahScreen {
       int sig = vh + ob * 131 + PageFit.gen() * 100000;
       if (fittedSig[0] == sig) return;
       int padT = Ui.dp(2) + ot, padB = Ui.dp(6) + ob;
-      if (c.getPaddingTop() != padT || c.getPaddingBottom() != padB) c.setPadding(Ui.dp(20), padT, Ui.dp(20), padB);
+      // the text is fitted against the base padding only (no player height ob), so the size
+      // stays identical whether the player, header or zen mode show or hide; the player
+      // padding is applied after the fit and only eats into the line-spacing slack
+      if (c.getPaddingTop() != padT || c.getPaddingBottom() != Ui.dp(6)) c.setPadding(Ui.dp(20), padT, Ui.dp(20), Ui.dp(6));
       int cw = View.MeasureSpec.makeMeasureSpec(vw - w.getPaddingLeft() - w.getPaddingRight(), View.MeasureSpec.EXACTLY);
       int textW = vw - w.getPaddingLeft() - w.getPaddingRight() - c.getPaddingLeft() - c.getPaddingRight();
       v.setWidth(textW);
@@ -1527,6 +1535,9 @@ final class SurahScreen {
       }
       applyScale.apply(sc);
       for (int i = 0; i < 4 && v.maxLineW() > textW + 1; i++) { sc *= 0.97f; applyScale.apply(sc); }
+      // now the real bottom padding (includes the player height) goes on; it shifts the
+      // content up and shrinks the leftover slack, but never the fitted text size
+      if (c.getPaddingBottom() != padB) c.setPadding(Ui.dp(20), padT, Ui.dp(20), padB);
       c.measure(cw, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
       int slack = avail - c.getMeasuredHeight();
       if (slack > 0 && v.lineCount() > 1) {

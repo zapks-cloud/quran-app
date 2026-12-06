@@ -1,8 +1,8 @@
 {
-  "versionCode": 45,
-  "versionName": "2.7.15",
-  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.7.15/quran-app-2.7.15.apk",
-  "sha256": "66af6df339116f29a75a044143ecd85c19456d0d43ae5007c28182563f349dae",
-  "notes": "إصلاح تحديد الآية الحالية ليلف نص الآية كاملة فقط دون زيادة أو نقصان، وتثبيت حجم النص فلا يتغير عند ظهور أو اختفاء المشغّل والعناصر الأخرى.",
+  "versionCode": 46,
+  "versionName": "2.7.16",
+  "apkUrl": "https://github.com/zapks-cloud/quran-app/releases/download/v2.7.16/quran-app-2.7.16.apk",
+  "sha256": "9abb92fadcb5416c53a6c2034c9ed9f8220dc6bde8e58485b17b236a92af46d5",
+  "notes": "وضع الصفحة: النص يملأ الشاشة والمشغّل طبقة معتمة فوقه دون تغيير حجم الخط، وتذييل الصفحة أصبح جزءاً منها برقمها وجزئها (وتظهران في الترويسة)، مع حماية الآية المشغّلة من الاختفاء خلف المشغّل وسحب مرن لكشف الأسطر المغطاة.",
   "force": false
 }

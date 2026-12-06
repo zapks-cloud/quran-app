@@ -12,6 +12,9 @@ final class Store {
   void setReciter(String r) { p.edit().putString("reciter", r).apply(); }
   int fontLevel() { return Math.max(0, Math.min(2, p.getInt("font", 1))); }
   void setFontLevel(int v) { p.edit().putInt("font", v).apply(); }
+  float pageFitScale() { return p.getFloat("pagefit_scale", -1f); }
+  String pageFitSig() { return p.getString("pagefit_sig", ""); }
+  void setPageFit(String sig, float scale) { p.edit().putString("pagefit_sig", sig).putFloat("pagefit_scale", scale).apply(); }
   /** {surah, ayah} or null */
   int[] lastRead() {
     int s = p.getInt("lr_surah", 0), a = p.getInt("lr_ayah", 0);

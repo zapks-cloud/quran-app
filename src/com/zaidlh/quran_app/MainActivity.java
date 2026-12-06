@@ -1098,6 +1098,13 @@ public class MainActivity extends Activity {
 
   void openSurah(int n, int ayah) { openSurah(n, ayah, false); }
 
+  /** Opens a surah and, once loaded, its ayah card on sheetAyah (ayah-card previous/next
+      crossing a surah boundary). */
+  void openSurahSheet(int n, int ayah, int sheetAyah) {
+    openSurah(n, ayah, false);
+    if (surah != null) surah.openSheetOnLoad = sheetAyah;
+  }
+
   void openSurah(int n, int ayah, boolean autoplay) {
     if (surah != null) { surah.destroy(); surah = null; }
     surah = new SurahScreen(this, n, ayah, autoplay);

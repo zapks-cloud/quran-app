@@ -160,8 +160,7 @@ final class SurahScreen {
     back.setContentDescription("رجوع");
     back.setOnClickListener(v -> a.closeSurah());
     LinearLayout.LayoutParams bkl = new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40));
-    bkl.setMarginEnd(Ui.dp(12));
-    hr.addView(back, bkl);
+    bkl.setMarginStart(Ui.dp(8));   // back button sits at the far left edge of the bar
     TextView title = Ui.tv(a, "سورة " + Surahs.NAMES[n - 1], 21, Ui.onBar(), true);
     hdrTitle = title;
     title.setGravity(Gravity.CENTER);
@@ -182,6 +181,7 @@ final class SurahScreen {
     jump.setOnClickListener(v -> jumpDialog());
     Ui.press(jump);
     hr.addView(jump, new LinearLayout.LayoutParams(-2, Ui.dp(34)));
+    hr.addView(back, bkl);
     head.addView(hr);
     info = new LinearLayout(a);
     info.setGravity(Gravity.CENTER);
@@ -732,7 +732,7 @@ final class SurahScreen {
    *  the overlays are on, near the bottom edge when they are hidden; only in page mode. */
   void placeZenFab() {
     if (zenFab == null) return;
-    boolean show = pageOn() && pager != null && pager.getVisibility() == View.VISIBLE;
+    boolean show = pageOn() && pager != null && pager.getVisibility() == View.VISIBLE && sheet == null;
     zenFab.setVisibility(show ? View.VISIBLE : View.GONE);
     FrameLayout.LayoutParams fl = (FrameLayout.LayoutParams) zenFab.getLayoutParams();
     fl.gravity = Gravity.BOTTOM | Gravity.END;
@@ -1390,9 +1390,19 @@ final class SurahScreen {
       final TextView pm = Ui.pill(a, a.store.pageMode() ? "عرض الآيات" : "عرض الصفحة", Ui.ON_GOLD, Ui.GOLD);
       pm.setClickable(true);
       pm.setContentDescription("تبديل طريقة العرض");
+      // reads as a real button: larger, icon, stronger gold fill with a ring and a soft lift
+      pm.setTextSize(13);
+      pm.setSingleLine(true);
+      pm.setMinHeight(Ui.dp(32));
+      pm.setPadding(Ui.dp(12), Ui.dp(5), Ui.dp(12), Ui.dp(5));
+      pm.setBackground(Ui.rect(Ui.GOLD, 20, Ui.GOLD_LINE, 1));
+      pm.setElevation(Ui.dp(3));
+      pm.setCompoundDrawablePadding(Ui.dp(5));
+      pm.setCompoundDrawablesRelative(modeIcon(a.store.pageMode()), null, null, null);
       pm.setOnClickListener(v -> {
         a.store.setPageMode(!a.store.pageMode());
         pm.setText(a.store.pageMode() ? "عرض الآيات" : "عرض الصفحة");
+        if (pm.getCompoundDrawablesRelative()[0] != null) pm.setCompoundDrawablesRelative(modeIcon(a.store.pageMode()), null, null, null);
         if (adapter != null) adapter.notifyDataSetChanged();
         applyMode();
         list.post(() -> scrollToCur(false));
@@ -1401,6 +1411,14 @@ final class SurahScreen {
       LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-2, -2);
       pl.setMargins(Ui.dp(4), 0, Ui.dp(4), 0);
       info.addView(pm, pl);
+      // the chip row must never overlap: measure it, drop the optional on-device chip, then the icon, if it is too wide
+      final int maxW = a.getResources().getDisplayMetrics().widthPixels - Ui.dp(16);
+      info.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+      if (info.getMeasuredWidth() > maxW && info.getChildCount() > 4) {
+        info.removeViewAt(3);
+        info.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+      }
+      if (info.getMeasuredWidth() > maxW) pm.setCompoundDrawablesRelative(null, null, null, null);
     }
     adapter = new BaseAdapter() {
       public int getCount() { return (pageOn() ? Mushaf.pageCount(n) : ayahs.length) + (basmala ? 1 : 0); }
@@ -2052,9 +2070,17 @@ final class SurahScreen {
     scrim = null;
     sheetAyah = -1;
     sheetStretch = null;
+    placeZenFab();
     sh.animate().translationY(sh.getHeight()).setDuration(180).withEndAction(() -> body.removeView(sh)).start();
     sc.animate().alpha(0f).setDuration(180).withEndAction(() -> body.removeView(sc)).start();
     return true;
+  }
+
+  android.graphics.drawable.Drawable modeIcon(boolean pageMode) {
+    android.graphics.drawable.Drawable d = a.getResources().getDrawable(pageMode ? R.drawable.ic_list : R.drawable.ic_book, null).mutate();
+    d.setBounds(0, 0, Ui.dp(14), Ui.dp(14));
+    d.setTint(Ui.ON_GOLD);
+    return d;
   }
 
   void ensureSheet() {
@@ -2077,6 +2103,7 @@ final class SurahScreen {
     body.addView(scrim, idx < 0 ? body.getChildCount() : idx, new FrameLayout.LayoutParams(-1, -1));
     body.addView(sheet, body.indexOfChild(player), new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
     player.setVisibility(View.GONE);
+    placeZenFab();
     scrim.animate().alpha(1f).setDuration(180).start();
     sheet.setTranslationY(Ui.dp(300));
     sheet.animate().translationY(0f).setDuration(220).start();

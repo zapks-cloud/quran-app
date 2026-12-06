@@ -63,6 +63,9 @@ final class PagePager extends ViewGroup {
 
   int page() { return cur; }
 
+  /** The view of the settled page, or null before the first layout. */
+  View current() { return views[1]; }
+
   /** Jumps to (or animates toward) page i and rebuilds the three visible views. */
   void setPage(int i, boolean animate) {
     if (host.count() == 0) return;

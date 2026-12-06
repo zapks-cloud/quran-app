@@ -55,12 +55,10 @@ final class SurahScreen {
   FrameLayout comfortB, aaB, bmBtn;
   TextView speedBadge, sleepBadge, repeatBadge;
   LinearLayout segBox;
-  TextView pageLine;
   LinearLayout snack;
   TextView snackTx, snackAct;
   Runnable snackHide, snackActRun;
   boolean zen, headerHidden;
-  int lastOb = -1;
   int fitVh; // page fit height, fixed once measured so the overlays toggle never reflows the text
   int oldSysUi = -1, lastPad, oldStatusBar = -1, oldNavBar = -1;
   ProgressBar statusSpin;
@@ -80,6 +78,7 @@ final class SurahScreen {
   boolean noTiming; // full file plays, but this reciter/surah has no usable ayah timing: no ayah highlight
   final Runnable pollRun = new Runnable() { @Override public void run() { pollFull(); } };
   long userScrollAt = 0;
+  String lastFoot = "";   // footer text of the settled page, so a same-page refresh does not re-fade it
   // v2.2 player extras
   int repeatMode, repeatDone, sleepMin;
   float speed = 1f;
@@ -265,7 +264,7 @@ final class SurahScreen {
       public View page(int index, View reuse) {
         return pageRow(Mushaf.firstPage(n) + index);
       }
-      public void onPage(int index) { updateBackFab(); }
+      public void onPage(int index) { updateBackFab(); updateHdrSub(); }
       public void onUserTouch() { userScrollAt = System.currentTimeMillis(); }
       public View edge(boolean forward) {
         int m = forward ? n + 1 : n - 1;
@@ -322,13 +321,6 @@ final class SurahScreen {
     bfl.bottomMargin = Ui.dp(180);
     body.addView(backFab, bfl);
 
-    // permanent bottom line in page mode: "الصفحة X · الجزء Y" over the player
-    pageLine = Ui.ui(a, "", 12, 0xFF8A6D1F, false);
-    pageLine.setGravity(Gravity.CENTER);
-    pageLine.setVisibility(View.GONE);
-    FrameLayout.LayoutParams pll = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-    pll.bottomMargin = Ui.dp(100);
-    body.addView(pageLine, pll);
     PageFit.warm(a.store);
 
     int soft = Ui.withAlpha(Ui.WHITE, 0.14f);
@@ -718,12 +710,7 @@ final class SurahScreen {
     lastPad = pad;
     int tp = pageOn() ? 0 : fixedTop();
     if (list.getPaddingTop() != tp) { list.setPadding(0, tp, 0, 0); list.requestLayout(); }
-    int ob = zen || player.getVisibility() != View.VISIBLE ? 0 : player.getHeight();
-    if (ob != lastOb) {
-      lastOb = ob;
-      if (pageOn() && pager != null && pager.getVisibility() == View.VISIBLE) pager.requestLayout();
-    }
-    placePageLine();
+    if (pageOn() && pager != null && pager.getVisibility() == View.VISIBLE) pager.requestLayout();
     if (backFab != null) {
       FrameLayout.LayoutParams fl = (FrameLayout.LayoutParams) backFab.getLayoutParams();
       int bm = zen ? Ui.dp(24) : pad;
@@ -834,22 +821,26 @@ final class SurahScreen {
     }
     if (headBar != null) headBar.bringToFront();
     updateListPad();
-    placePageLine();
+    updateHdrSub();
     updateBackFab();
   }
 
-  /** Keeps the permanent page/juz line above the player at its current height; page mode only. */
-  void placePageLine() {
-    if (pageLine == null || pager == null) return;
-    boolean show = pageOn() && pager.getVisibility() == View.VISIBLE && sheet == null && !zen;
-    pageLine.setVisibility(show ? View.VISIBLE : View.GONE);
-    if (!show) return;
-    FrameLayout.LayoutParams fl = (FrameLayout.LayoutParams) pageLine.getLayoutParams();
-    int ph = player != null && player.getVisibility() == View.VISIBLE && player.getHeight() > 0 ? player.getHeight() : fixedBottom();
-    int bm = ph + Ui.dp(6);
-    if (fl.bottomMargin != bm) { fl.bottomMargin = bm; pageLine.setLayoutParams(fl); }
-    pageLine.setTextColor(pageGold());
-    pageLine.setText("الصفحة " + Arabic.toAr(Mushaf.firstPage(n) + pager.page()) + " · الجزء " + Arabic.toAr(Mushaf.juzOf(n, Math.max(1, Mushaf.firstOnPage(n, Mushaf.firstPage(n) + pager.page())))));
+  /** Header sub-line: in page mode it carries the live page and juz (tapping it opens go-to on the page tab,
+   *  so the info stays reachable while the player covers the footer); in ayah mode it adds the current juz. */
+  void updateHdrSub() {
+    if (hdrSub == null || ayahs == null || Mushaf.starts == null) return;
+    if (pageOn() && pager != null && pager.getVisibility() == View.VISIBLE) {
+      int pg = Mushaf.firstPage(n) + pager.page();
+      int jz = Mushaf.juzOf(n, Math.max(1, Mushaf.firstOnPage(n, pg)));
+      hdrSub.setText((Surahs.MAKKI[n - 1] ? "مكية" : "مدنية") + " · " + Arabic.ayahCount(Surahs.AYAHS[n - 1])
+          + " · الصفحة " + Arabic.toAr(pg) + " · الجزء " + Arabic.toAr(jz));
+      hdrSub.setOnClickListener(v -> jumpSheet(1));
+      hdrSub.setClickable(true);
+    } else {
+      hdrSub.setText(subLine(n) + " · الجزء " + Arabic.toAr(Mushaf.juzOf(n, cur + 1)));
+      hdrSub.setOnClickListener(null);
+      hdrSub.setClickable(false);
+    }
   }
 
   /** One merged sub-line under the surah name: type, ayah count and surah number. */
@@ -908,10 +899,12 @@ final class SurahScreen {
     } else if (oldSysUi >= 0) {
       d.setSystemUiVisibility(oldSysUi);
     }
-    if (pager != null && pageOn()) pager.requestLayout();
+    if (pager != null && pageOn()) {
+      pager.requestLayout();
+      if (pager.getVisibility() == View.VISIBLE && !pager.busy()) pager.refreshCurrent();
+    }
     updateListPad();
     updateBackFab();
-    placePageLine();
   }
 
   /** Chrome-style header: slides away when the reader scrolls down, returns on scroll up or a tap. */
@@ -948,6 +941,8 @@ final class SurahScreen {
     if (adapter != null) adapter.notifyDataSetChanged();
     if (pager != null && pager.getVisibility() == View.VISIBLE) pager.refreshCurrent();
     updateBackFab();
+    updateHdrSub();
+    ensureCurVisible();
   }
 
   void setCollapsed(boolean c) {
@@ -956,7 +951,7 @@ final class SurahScreen {
     fullBox.setVisibility(c ? View.GONE : View.VISIBLE);
     miniRow.setVisibility(c ? View.VISIBLE : View.GONE);
     updateBar();
-    player.post(this::updateListPad);
+    player.post(() -> { updateListPad(); ensureCurVisible(); });
   }
 
   boolean busyAudio() { return loadingAudio || (playing && !mpReady); }
@@ -1224,12 +1219,30 @@ final class SurahScreen {
   static final class PageScroll extends android.widget.ScrollView {
     interface Fit { void fit(int vh, int vw); }
     interface ScrollCb { void onDy(int dy); }
+    interface OverFn { int over(); }
     Fit fit;
     ScrollCb cb;
+    OverFn overFn;
     PageScroll(android.content.Context c) { super(c); setFillViewport(true); }
+    /** Scroll range past the page itself (the elastic overscroll that reveals covered lines). */
+    int overMax() { return overFn != null ? overFn.over() : 0; }
+    /** Where the page rests: the end of its natural (non-overscroll) range. */
+    int restY() {
+      View ch = getChildAt(0);
+      if (ch == null) return 0;
+      return Math.max(0, ch.getMeasuredHeight() - overMax() - (getHeight() - getPaddingTop() - getPaddingBottom()));
+    }
     @Override protected void onScrollChanged(int l, int t, int ol, int ot) {
       super.onScrollChanged(l, t, ol, ot);
       if (cb != null) cb.onDy(t - ot);
+    }
+    @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+      if ((e.getAction() == android.view.MotionEvent.ACTION_UP || e.getAction() == android.view.MotionEvent.ACTION_CANCEL)
+          && getScrollY() > restY()) {
+        // elastic overscroll: the page springs back to its place when the finger lifts
+        post(() -> smoothScrollTo(0, restY()));
+      }
+      return super.onTouchEvent(e);
     }
     @Override protected void onMeasure(int ws, int hs) {
       int vh = MeasureSpec.getMode(hs) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(hs) : 0;
@@ -1240,8 +1253,9 @@ final class SurahScreen {
       if (vh > 0 && ch != null) {
         int cw = MeasureSpec.makeMeasureSpec(vw - getPaddingLeft() - getPaddingRight(), MeasureSpec.EXACTLY);
         ch.measure(cw, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-        if (ch.getMeasuredHeight() < vh)
-          ch.measure(cw, MeasureSpec.makeMeasureSpec(vh, MeasureSpec.EXACTLY));
+        int want = vh + overMax();
+        if (ch.getMeasuredHeight() < want)
+          ch.measure(cw, MeasureSpec.makeMeasureSpec(want, MeasureSpec.EXACTLY));
       }
     }
   }
@@ -1293,6 +1307,13 @@ final class SurahScreen {
     void setSpacing(float a, float m) { add = a; mult = m; rebuild(); }
     void setSpacingAdd(float a2) { add = a2; rebuild(); }
     int lineCount() { return lay != null ? lay.getLineCount() : 0; }
+    /** Top and bottom of the highlighted ayah in this view's coordinates, or null when nothing is highlighted. */
+    int[] hlY() {
+      if (lay == null || hlSt < 0) return null;
+      int l0 = lay.getLineForOffset(hlSt);
+      int l1 = lay.getLineForOffset(Math.max(hlSt, hlEn - 1));
+      return new int[] {lay.getLineTop(l0), lay.getLineBottom(l1)};
+    }
     float lineH() { return lay != null && lay.getLineCount() > 0 ? lay.getLineBottom(0) - lay.getLineTop(0) : 0; }
     float maxLineW() { float m = 0; if (lay != null) for (int i = 0; i < lay.getLineCount(); i++) m = Math.max(m, lay.getLineWidth(i)); return m; }
     private void rebuild() {
@@ -1457,20 +1478,45 @@ final class SurahScreen {
     View spacer = new View(a);
     c.addView(spacer, new LinearLayout.LayoutParams(1, 0, 1f));
 
-    // footer: page number
-    TextView pg = Ui.tv(a, Arabic.toAr(page), 13, PAGE_GOLD, true);
+    // footer: "الصفحة X · الجزء Y" under a thin gold divider, pinned to the bottom of the page itself.
+    // It sits below the player layer, so the player covers it; in zen mode it rests above the system area.
+    View fdv = new View(a);
+    fdv.setBackgroundColor(Ui.withAlpha(Ui.GOLD_LINE, 0.25f));
+    LinearLayout.LayoutParams fdl = new LinearLayout.LayoutParams(-1, Ui.dp(1));
+    fdl.bottomMargin = Ui.dp(4);
+    c.addView(fdv, fdl);
+    final String footTxt = "الصفحة " + Arabic.toAr(page) + " · الجزء " + Arabic.toAr(Mushaf.juzOf(n, k0 + 1));
+    final int footColor = a.store.pageBg() == 2 ? Ui.withAlpha(Ui.GOLD, 0.85f) : 0xFF8A6D00;
+    TextView pg = Ui.ui(a, footTxt, 12, footColor, false);
+    pg.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
     pg.setGravity(Gravity.CENTER);
-    pg.setPadding(0, Ui.dp(4), 0, 0);
-    c.addView(pg);
+    LinearLayout.LayoutParams pgl = new LinearLayout.LayoutParams(-1, -2);
+    pgl.bottomMargin = zen ? safePad() : 0;
+    c.addView(pg, pgl);
+    if (live) {
+      pg.setClickable(true);
+      pg.setOnClickListener(v2 -> jumpSheet(1));
+      // quick fade (150ms) when the footer text changes with the flip, not on a same-page refresh
+      if (!footTxt.equals(lastFoot)) {
+        lastFoot = footTxt;
+        pg.setAlpha(0f);
+        fdv.setAlpha(0f);
+        pg.animate().alpha(1f).setDuration(150).start();
+        fdv.animate().alpha(1f).setDuration(150).start();
+      }
+    }
 
     // A real mushaf page: one constant text size on every page (PageFit), markers scale with it,
     // the page never scrolls, and short pages stretch to the full height with extra line spacing.
-    final FrameLayout w = new FrameLayout(a);
-    w.setPadding(0, 0, 0, 0);
-    w.addView(c);
+    final LinearLayout w = new LinearLayout(a);
+    w.setOrientation(LinearLayout.VERTICAL);
+    w.addView(c, new LinearLayout.LayoutParams(-1, 0));
+    final View over = new View(a);
+    w.addView(over, new LinearLayout.LayoutParams(-1, 0));
     PageScroll sv = new PageScroll(a);
     sv.addView(w);
     sv.cb = live ? dyy -> scrollDir(dyy) : null;
+    if (live) sv.overFn = () -> zen || player == null || player.getVisibility() != View.VISIBLE ? 0 : player.getHeight();
     final int[] fittedSig = {-1};
     final float lsMult = a.store.lineSpace() == 0 ? 1.0f : a.store.lineSpace() == 2 ? 1.35f : 1.15f;
     final ScaleFn applyScale = (scx) -> {
@@ -1490,12 +1536,14 @@ final class SurahScreen {
       // and system bars never changes the text size or its line breaks
       if (fitVh == 0) fitVh = vh;
       vh = fitVh;
-      int ot = 0;
-      // bottom spacing equals the player height (collapsed or expanded) so the player never covers the last lines
-      int ob = zen || player == null || player.getVisibility() != View.VISIBLE ? 0 : player.getHeight();
-      int sig = vh + ob * 131 + PageFit.gen() * 100000;
+      // the page fills the whole viewport from under the header to the bottom edge of the screen;
+      // the player floats over it as an opaque layer and never reserves space or refits the text
+      if (c.getLayoutParams().height != vh) c.getLayoutParams().height = vh;
+      int oh = sv.overMax();
+      if (over.getLayoutParams().height != oh) over.getLayoutParams().height = oh;
+      int sig = vh + PageFit.gen() * 100000;
       if (fittedSig[0] == sig) return;
-      int padT = Ui.dp(2) + ot, padB = Ui.dp(6) + ob;
+      int padT = Ui.dp(2), padB = Ui.dp(6);
       // the text is fitted against the base padding only (no player height ob), so the size
       // stays identical whether the player, header or zen mode show or hide; the player
       // padding is applied after the fit and only eats into the line-spacing slack
@@ -1535,8 +1583,6 @@ final class SurahScreen {
       }
       applyScale.apply(sc);
       for (int i = 0; i < 4 && v.maxLineW() > textW + 1; i++) { sc *= 0.97f; applyScale.apply(sc); }
-      // now the real bottom padding (includes the player height) goes on; it shifts the
-      // content up and shrinks the leftover slack, but never the fitted text size
       if (c.getPaddingBottom() != padB) c.setPadding(Ui.dp(20), padT, Ui.dp(20), padB);
       c.measure(cw, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
       int slack = avail - c.getMeasuredHeight();
@@ -1648,6 +1694,42 @@ final class SurahScreen {
     }
   }
 
+  /** Playback guard: when the playing ayah is fully hidden behind the player (or the open sheet),
+   *  glide the page up (250ms) until the ayah rests 16dp above the cover's top edge. A partially
+   *  visible ayah never triggers it, and manual scrolling pauses it for 5s. */
+  void ensureCurVisible() {
+    if (!pageOn() || pager == null || pager.getVisibility() != View.VISIBLE || ayahs == null) return;
+    if (!playing && sheet == null) return;   // the guard protects the playing ayah, or the ayah whose sheet is open
+    if (System.currentTimeMillis() - userScrollAt < 5000) return;
+    if (pager.page() != curPageIndex() || pager.busy()) return;
+    View cur2 = pager.current();
+    if (!(cur2 instanceof PageScroll)) return;
+    final PageScroll sv = (PageScroll) cur2;
+    sv.post(() -> {
+      if (destroyed || sv.getHeight() == 0) return;
+      View w = sv.getChildAt(0);
+      if (!(w instanceof ViewGroup)) return;
+      ViewGroup wg = (ViewGroup) w;
+      ViewGroup c2 = wg.getChildCount() > 0 && wg.getChildAt(0) instanceof ViewGroup ? (ViewGroup) wg.getChildAt(0) : null;
+      if (c2 == null) return;
+      PageText pt = null;
+      for (int i = 0; i < c2.getChildCount(); i++) if (c2.getChildAt(i) instanceof PageText) { pt = (PageText) c2.getChildAt(i); break; }
+      if (pt == null) return;
+      int[] hy = pt.hlY();
+      if (hy == null) return;
+      int top = c2.getTop() + pt.getTop() + hy[0];
+      int bot = c2.getTop() + pt.getTop() + hy[1];
+      int occ = sheet != null ? sheet.getHeight()
+          : (zen || player == null || player.getVisibility() != View.VISIBLE ? 0 : player.getHeight());
+      int visBot = sv.getHeight() - occ;
+      // only when the ayah is completely covered; partially visible means leave the page alone
+      if (bot - sv.getScrollY() <= visBot || top - sv.getScrollY() < visBot) return;
+      int target = Math.max(0, bot - visBot + Ui.dp(16));
+      if (target == sv.getScrollY()) return;
+      android.animation.ObjectAnimator.ofInt(sv, "scrollY", sv.getScrollY(), target).setDuration(250).start();
+    });
+  }
+
   /** Applies reading settings to everything visible: page colors, page line, list and pager rebuild. */
   void applyReading() {
     if (pager != null) {
@@ -1655,7 +1737,7 @@ final class SurahScreen {
       if (pager.getVisibility() == View.VISIBLE) pager.refreshCurrent();
     }
     if (adapter != null) adapter.notifyDataSetChanged();
-    placePageLine();
+    updateHdrSub();
   }
 
   /** Reading settings as a bottom sheet (sheetKind 5): font size slider, line spacing, page background, keep screen on. */
@@ -1773,7 +1855,9 @@ final class SurahScreen {
   }
 
   /** "Go to" sheet: three tabs (ayah / page / juz), a numeric field with live range validation, and a Go button. */
-  void jumpSheet() {
+  void jumpSheet() { jumpSheet(0); }
+
+  void jumpSheet(int initialTab) {
     if (ayahs == null) { snack("انتظر تحميل السورة"); return; }
     Mushaf.load(a);
     LinearLayout box = new LinearLayout(a);
@@ -1790,7 +1874,7 @@ final class SurahScreen {
     tt.setPadding(0, Ui.dp(4), 0, Ui.dp(10));
     box.addView(tt, new LinearLayout.LayoutParams(-1, -2));
 
-    final int[] tab = {0};
+    final int[] tab = {initialTab};
     final int[] max = {ayahs.length};
     final String[] names = {"آية", "صفحة", "جزء"};
     final int[] maxes = {ayahs.length, 604, 30};
@@ -2613,7 +2697,7 @@ final class SurahScreen {
     scrim = null;
     sheetAyah = -1;
     sheetStretch = null;
-    placePageLine();
+    ensureCurVisible();
     sh.animate().translationY(sh.getHeight()).setDuration(180).withEndAction(() -> body.removeView(sh)).start();
     sc.animate().alpha(0f).setDuration(180).withEndAction(() -> body.removeView(sc)).start();
     return true;
@@ -2646,7 +2730,7 @@ final class SurahScreen {
     body.addView(scrim, idx < 0 ? body.getChildCount() : idx, new FrameLayout.LayoutParams(-1, -1));
     body.addView(sheet, body.indexOfChild(player), new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
     player.setVisibility(View.GONE);
-    placePageLine();
+    sheet.post(() -> ensureCurVisible());
     scrim.animate().alpha(1f).setDuration(180).start();
     sheet.setTranslationY(Ui.dp(300));
     sheet.animate().translationY(0f).setDuration(220).start();

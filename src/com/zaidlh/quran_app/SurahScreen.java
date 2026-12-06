@@ -52,6 +52,7 @@ final class SurahScreen {
   PagePager pager;
   FrameLayout backFab, zenFab;
   boolean zen;
+  int fitVh; // page fit height, fixed once measured so the overlays toggle never reflows the text
   int oldSysUi = -1, lastPad, oldStatusBar = -1, oldNavBar = -1;
   ProgressBar statusSpin;
   View loader, footer, errorBox;
@@ -225,6 +226,7 @@ final class SurahScreen {
       public void onPage(int index) { updateBackFab(); }
       public void onUserTouch() { userScrollAt = System.currentTimeMillis(); }
     });
+    pager.setBackgroundColor(0xFFF6EDDA);
     pager.setVisibility(View.GONE);
     body.addView(pager, new FrameLayout.LayoutParams(-1, -1));
 
@@ -382,6 +384,8 @@ final class SurahScreen {
     // 3) previous / play the whole surah / next
     LinearLayout row = new LinearLayout(a);
     row.setGravity(Gravity.CENTER);
+    // media-style order: previous on the left (|<), next on the right (>|), as the icons read
+    row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
     prevB = Ui.roundButton(a, R.drawable.ic_prev, Ui.onBar(), soft, 42, 22);
     nextB = Ui.roundButton(a, R.drawable.ic_next, Ui.onBar(), soft, 42, 22);
     prevB.setContentDescription("السورة السابقة");
@@ -688,8 +692,11 @@ final class SurahScreen {
     zenFab.setVisibility(show ? View.VISIBLE : View.GONE);
     FrameLayout.LayoutParams fl = (FrameLayout.LayoutParams) zenFab.getLayoutParams();
     fl.gravity = Gravity.BOTTOM | Gravity.END;
-    int bm = zen ? Ui.dp(24) : fixedBottom() + Ui.dp(8);
+    // sits above the player at its real height (collapsed or expanded), never behind it
+    int ph = player != null && player.getHeight() > 0 ? player.getHeight() : fixedBottom();
+    int bm = zen ? Ui.dp(24) : ph + Ui.dp(8);
     if (fl.bottomMargin != bm) { fl.bottomMargin = bm; zenFab.setLayoutParams(fl); }
+    zenFab.setElevation(Ui.dp(16));
     ((android.widget.ImageView) zenFab.getChildAt(0)).setImageResource(zen ? R.drawable.ic_eye_off : R.drawable.ic_eye);
   }
 
@@ -741,7 +748,8 @@ final class SurahScreen {
     boolean busy = busyAudio() && !singleOnly;
     final int bc = singleOnly ? holdCur : cur;
     statusSpin.setVisibility(busy ? View.VISIBLE : View.GONE);
-    boolean pOff = busy || ayahs == null || bc <= 0, nOff = busy || ayahs == null || bc >= ayahs.length - 1;
+    // previous/next move between surahs (wrapping), so they never depend on the ayah position
+    boolean pOff = false, nOff = false;
     prevB.setEnabled(!pOff);
     prevB.setAlpha(pOff ? 0.4f : 1f);
     nextB.setEnabled(!nOff);
@@ -1152,9 +1160,13 @@ final class SurahScreen {
       // extra height as line spacing. small surahs (one mushaf page) are exempt and scale up to
       // fill. when the overlays are hidden (zen) the page fills the whole screen edge to edge
       // and refits against it; the eye button floats over the page itself.
-      int ot = zen ? 0 : fixedTop(), ob = zen ? 0 : fixedBottom();
+      // the layout never depends on the overlays: no padding for them (they float over the text)
+      // and the height is locked to the first one measured, so hiding or showing the header, player
+      // and system bars never changes the text size or its line breaks
+      if (fitVh == 0) fitVh = vh;
+      vh = fitVh;
+      int ot = 0, ob = 0;
       int sig = vh + PageFit.gen() * 100000;
-      if (zen) sig = -sig - 1;
       if (fittedSig[0] == sig) return;
       int padT = Ui.dp(2) + ot, padB = Ui.dp(6) + ob;
       if (c.getPaddingTop() != padT || c.getPaddingBottom() != padB) c.setPadding(Ui.dp(20), padT, Ui.dp(20), padB);
@@ -1178,8 +1190,13 @@ final class SurahScreen {
         String fsig = PageFit.sig(basePx, textW, avail, padT + padB);
         sc = PageFit.get(fsig);
         if (sc <= 0) {
-          PageFit.request(a, fsig, basePx, textW, avail, padT + padB, () -> {
-            if (!destroyed && pager != null && pageOn() && pager.getVisibility() == View.VISIBLE) pager.setPage(curPageIndex(), false);
+          PageFit.request(a, fsig, basePx, textW, avail, padT + padB, new Runnable() {
+            public void run() {
+              if (destroyed || pager == null || !pageOn() || pager.getVisibility() != View.VISIBLE) return;
+              // never rebuild pages under the user's finger or mid flip (it blanked the page and snapped it back)
+              if (pager.busy()) { a.ui.postDelayed(this, 250); return; }
+              pager.setPage(pager.page(), false);
+            }
           });
           sc = 1f;
         }

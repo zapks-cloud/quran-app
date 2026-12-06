@@ -106,7 +106,22 @@ final class PagePager extends ViewGroup {
     layoutChildren();
   }
 
+  /** True while a finger is down or a page flip is settling: pages must not be rebuilt now. */
+  boolean busy() { return dragging || settling; }
+
+  /** Measures the pages before laying them out, so a freshly built page is fully sized and fitted
+   *  (padding clear of the header and player) in the very frame it appears, not one pass later. */
+  private void measureNow() {
+    int w = getWidth() - getPaddingLeft() - getPaddingRight();
+    int h = getHeight() - getPaddingTop() - getPaddingBottom();
+    if (w <= 0 || h <= 0) return;
+    int cw = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY);
+    int ch = MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY);
+    for (View v : views) if (v != null) v.measure(cw, ch);
+  }
+
   private void layoutChildren() {
+    measureNow();
     int w = getWidth() - getPaddingLeft() - getPaddingRight();
     int h = getHeight() - getPaddingTop() - getPaddingBottom();
     if (w <= 0 || h <= 0) return;

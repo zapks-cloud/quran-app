@@ -52,6 +52,17 @@ final class Bookmarks {
     h.addView(delAll, new LinearLayout.LayoutParams(-2, Ui.dp(36)));
     col.addView(h);
 
+    // tabs: العلامات | التمييزات
+    final int[] tab = {0};
+    final TextView[] tabBtns = new TextView[2];
+    final LinearLayout seg = new LinearLayout(a);
+    seg.setBackground(Ui.rect(Ui.withAlpha(Ui.WHITE, 0.10f), 18, 0, 0));
+    LinearLayout.LayoutParams segl = new LinearLayout.LayoutParams(-1, Ui.dp(38));
+    segl.setMargins(Ui.dp(16), Ui.dp(10), Ui.dp(16), 0);
+    col.addView(seg, segl);
+    final Runnable[] paintTabs = new Runnable[1];
+    paintTabs[0] = () -> { };
+
     final LinearLayout list = new LinearLayout(a);
     list.setOrientation(LinearLayout.VERTICAL);
     list.setPadding(Ui.dp(16), Ui.dp(8), Ui.dp(16), Ui.dp(24));
@@ -103,10 +114,92 @@ final class Bookmarks {
     final java.util.Map<Integer, String[]> texts = new java.util.HashMap<>();
     final java.util.Map<String, TextView> previews = new java.util.HashMap<>();
 
+    final java.util.Map<String, int[]> hspans = new java.util.HashMap<>(); // "s:a:w0:w1" -> {w0, w1, colorIdx}
+    final java.util.Set<Integer> loading = new java.util.HashSet<>();
+    final java.util.function.IntConsumer loadSurah = (sn) -> {
+      if (texts.containsKey(sn) || loading.contains(sn)) return;
+      loading.add(sn);
+      a.io.execute(() -> {
+        String[] tx = null;
+        try { tx = a.api.surahText(sn); } catch (Exception ignored) { }
+        texts.put(sn, tx);
+        a.ui.post(() -> {
+          String[] tt = texts.get(sn);
+          for (java.util.Map.Entry<String, TextView> e : previews.entrySet()) {
+            String[] k = e.getKey().split(":");
+            if (Integer.parseInt(k[0]) != sn) continue;
+            int k2 = Integer.parseInt(k[1]);
+            String t2 = tt != null && k2 >= 1 && k2 <= tt.length ? tt[k2 - 1] : "";
+            int[] hs = hspans.get(e.getKey());
+            if (hs != null && !t2.isEmpty()) {
+              android.text.SpannableStringBuilder bb = new android.text.SpannableStringBuilder(t2);
+              int[][] ws = Words.of(t2);
+              if (ws.length > 0) {
+                int a0 = Math.max(0, Math.min(hs[0], ws.length - 1));
+                int a1 = Math.max(0, Math.min(hs[1], ws.length - 1));
+                bb.setSpan(new android.text.style.BackgroundColorSpan(Highlights.bg(hs[2], Ui.dark)), ws[a0][0], ws[a1][1], android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+              }
+              e.getValue().setText(bb);
+            } else {
+              e.getValue().setText(t2);
+            }
+          }
+        });
+      });
+    };
+
     final Runnable[] fill = new Runnable[1];
+    paintTabs[0] = () -> {
+      seg.removeAllViews();
+      String[] names = {"العلامات", "التمييزات"};
+      for (int i = 0; i < 2; i++) {
+        final int x = i;
+        TextView tb = Ui.ui(a, names[i], 14, tab[0] == i ? Ui.ON_GOLD : Ui.sub(), tab[0] == i);
+        tb.setGravity(Gravity.CENTER);
+        if (tab[0] == i) tb.setBackground(Ui.rect(Ui.GOLD, 18, 0, 0));
+        tb.setClickable(true);
+        tb.setOnClickListener(v -> {
+          tab[0] = x;
+          paintTabs[0].run();
+          fill[0].run();
+        });
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, -1, 1f);
+        bl.setMargins(Ui.dp(3), Ui.dp(3), Ui.dp(3), Ui.dp(3));
+        seg.addView(tb, bl);
+        tabBtns[i] = tb;
+      }
+      t.setText(tab[0] == 0 ? "العلامات المرجعية" : "التمييزات");
+    };
     fill[0] = () -> {
       list.removeAllViews();
       previews.clear();
+      hspans.clear();
+      if (tab[0] == 1) {
+        delAll.setVisibility(View.GONE);
+        java.util.List<Highlights.H> hls = Highlights.all(a.store);
+        if (hls.isEmpty()) {
+          TextView m = Ui.ui(a, "لا توجد تمييزات بعد. اضغط مطولًا على كلمة أثناء القراءة لتمييزها.", 15, Ui.sub(), false);
+          m.setGravity(Gravity.CENTER);
+          m.setLineSpacing(0, 1.4f);
+          m.setPadding(Ui.dp(24), Ui.dp(48), Ui.dp(24), 0);
+          list.addView(m);
+          return;
+        }
+        int lastS = -1;
+        for (final Highlights.H hl : hls) {
+          if (hl.s != lastS) {
+            lastS = hl.s;
+            int cnt = 0;
+            for (Highlights.H x : hls) if (x.s == hl.s) cnt++;
+            TextView sh = Ui.tv(a, "سورة " + Surahs.NAMES[hl.s - 1] + " (" + Arabic.toAr(cnt) + ")", 17, Ui.goldText(), true);
+            sh.setPadding(Ui.dp(4), Ui.dp(14), Ui.dp(4), Ui.dp(6));
+            list.addView(sh);
+            loadSurah.accept(hl.s);
+          }
+          list.addView(hlRow(a, hl, texts.get(hl.s), previews, hspans, fill[0], snackbar, jump));
+        }
+        return;
+      }
       java.util.List<long[]> bms = a.store.bookmarksFull();
       delAll.setVisibility(bms.isEmpty() ? View.GONE : View.VISIBLE);
       if (bms.isEmpty()) {
@@ -128,22 +221,7 @@ final class Bookmarks {
           sh.setPadding(Ui.dp(4), Ui.dp(14), Ui.dp(4), Ui.dp(6));
           list.addView(sh);
           // load this surah's text once for the previews
-          if (!texts.containsKey(s)) {
-            a.io.execute(() -> {
-              String[] tx = null;
-              try { tx = a.api.surahText(s); } catch (Exception ignored) { }
-              texts.put(s, tx);
-              a.ui.post(() -> {
-                String[] tt = texts.get(s);
-                for (java.util.Map.Entry<String, TextView> e : previews.entrySet()) {
-                  String[] k = e.getKey().split(":");
-                  if (Integer.parseInt(k[0]) != s) continue;
-                  int k2 = Integer.parseInt(k[1]);
-                  e.getValue().setText(tt != null && k2 >= 1 && k2 <= tt.length ? tt[k2 - 1] : "");
-                }
-              });
-            });
-          }
+          loadSurah.accept(s);
         }
         list.addView(row(a, bm, texts.get(s), previews, fill[0], snackbar, jump));
       }
@@ -160,8 +238,112 @@ final class Bookmarks {
           });
         }));
 
+    paintTabs[0].run();
     fill[0].run();
     return root;
+  }
+
+  /** One highlight row: the ayah line with the word in its color, note when present, reference;
+      tap jumps, swipe deletes with undo. */
+  static View hlRow(final MainActivity a, final Highlights.H hl, String[] surahText, final java.util.Map<String, TextView> previews,
+      final java.util.Map<String, int[]> hspans, final Runnable refresh, final SnackHost snackbar, final Jump jump) {
+    final int s = hl.s, ay = hl.a;
+    final String key = s + ":" + ay + ":" + hl.w0 + ":" + hl.w1;
+    final FrameLayout wrap = new FrameLayout(a);
+    LinearLayout back = new LinearLayout(a);
+    back.setGravity(Gravity.CENTER);
+    back.setBackground(Ui.rect(0xFFB3261E, 16, 0, 0));
+    TextView delTx = Ui.ui(a, "حذف", 14, 0xFFFFFFFF, true);
+    back.addView(delTx);
+    wrap.addView(back, new FrameLayout.LayoutParams(-1, -1));
+
+    final LinearLayout r = new LinearLayout(a);
+    r.setOrientation(LinearLayout.VERTICAL);
+    r.setBackground(Ui.cardBg());
+    r.setPadding(Ui.dp(14), Ui.dp(10), Ui.dp(14), Ui.dp(10));
+    TextView pv = Ui.tv(a, surahText != null && ay <= surahText.length ? surahText[ay - 1] : "…", 17, Ui.ayahText(), false);
+    pv.setMaxLines(1);
+    pv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    previews.put(key, pv);
+    hspans.put(key, new int[] {hl.w0, hl.w1, hl.c});
+    if (surahText != null && ay <= surahText.length) {
+      android.text.SpannableStringBuilder bb = new android.text.SpannableStringBuilder(surahText[ay - 1]);
+      int[][] ws = Words.of(surahText[ay - 1]);
+      if (ws.length > 0) {
+        int a0 = Math.max(0, Math.min(hl.w0, ws.length - 1));
+        int a1 = Math.max(0, Math.min(hl.w1, ws.length - 1));
+        bb.setSpan(new android.text.style.BackgroundColorSpan(Highlights.bg(hl.c, Ui.dark)), ws[a0][0], ws[a1][1], android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      }
+      pv.setText(bb);
+    }
+    r.addView(pv);
+    LinearLayout sub = new LinearLayout(a);
+    sub.setGravity(Gravity.CENTER_VERTICAL);
+    sub.setPadding(0, Ui.dp(4), 0, 0);
+    View dot = new View(a);
+    dot.setBackground(Ui.oval(Highlights.LIGHT[hl.c & 3], 0, 0));
+    sub.addView(dot, new LinearLayout.LayoutParams(Ui.dp(14), Ui.dp(14)));
+    TextView ref = Ui.ui(a, "سورة " + Surahs.NAMES[s - 1] + " · الآية " + Arabic.toAr(ay), 13, Ui.sub(), false);
+    ref.setPadding(Ui.dp(6), 0, 0, 0);
+    sub.addView(ref);
+    if (hl.ts > 0) {
+      String ds = new java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.US).format(new java.util.Date(hl.ts));
+      TextView dt = Ui.ui(a, Screens.arDigits(ds), 12, Ui.sub(), false);
+      dt.setPadding(Ui.dp(10), 0, 0, 0);
+      sub.addView(dt);
+    }
+    r.addView(sub);
+    if (!hl.note.isEmpty()) {
+      TextView nt = Ui.ui(a, "ملاحظة: " + hl.note, 13, Ui.sub(), false);
+      nt.setPadding(0, Ui.dp(4), 0, 0);
+      nt.setMaxLines(2);
+      nt.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      r.addView(nt);
+    }
+    wrap.addView(r, new FrameLayout.LayoutParams(-1, -2));
+    FrameLayout outer = new FrameLayout(a);
+    outer.setPadding(0, Ui.dp(4), 0, Ui.dp(4));
+    outer.addView(wrap);
+
+    final float[] dx0 = new float[1];
+    final boolean[] swiping = new boolean[1];
+    r.setOnTouchListener((v, e) -> {
+      switch (e.getActionMasked()) {
+        case MotionEvent.ACTION_DOWN:
+          dx0[0] = e.getRawX();
+          swiping[0] = false;
+          return false;
+        case MotionEvent.ACTION_MOVE:
+          float dx = e.getRawX() - dx0[0];
+          if (!swiping[0] && Math.abs(dx) > Ui.dp(12)) { swiping[0] = true; wrap.requestDisallowInterceptTouchEvent(true); }
+          if (swiping[0]) { r.setTranslationX(dx * 0.6f); return true; }
+          return false;
+        case MotionEvent.ACTION_UP:
+          if (swiping[0]) {
+            swiping[0] = false;
+            if (Math.abs(r.getTranslationX()) > Ui.dp(90)) {
+              r.animate().translationX(r.getTranslationX() > 0 ? r.getWidth() : -r.getWidth()).alpha(0f).setDuration(160)
+                  .withEndAction(() -> {
+                    Highlights.remove(a.store, hl);
+                    refresh.run();
+                    snackbar.show("حُذف التمييز", () -> { Highlights.put(a.store, hl); refresh.run(); });
+                  }).start();
+            } else {
+              r.animate().translationX(0f).setDuration(140).start();
+            }
+            return true;
+          }
+          return false;
+        case MotionEvent.ACTION_CANCEL:
+          if (swiping[0]) { swiping[0] = false; r.animate().translationX(0f).setDuration(140).start(); return true; }
+          return false;
+      }
+      return false;
+    });
+    r.setClickable(true);
+    r.setOnClickListener(v -> jump.on(s, ay));
+    Ui.press(r);
+    return outer;
   }
 
   /** One bookmark row: Amiri preview, reference, date; tap jumps, swipe deletes with undo. */

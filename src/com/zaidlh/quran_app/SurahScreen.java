@@ -1152,9 +1152,110 @@ final class SurahScreen {
     v.setIncludeFontPadding(false);
     v.setLineSpacing(0f, 1f);
     final float fsp = Ui.FONT_SP[a.store.fontLevel()];
-    v.setText(Ui.fixedLine(ayahs[k], Math.round(fsp * 2.0f * a.getResources().getDisplayMetrics().scaledDensity)));
+    final String ayTxt = ayahs[k];
+    final android.text.Spannable fl = Ui.fixedLine(ayTxt, Math.round(fsp * 2.0f * a.getResources().getDisplayMetrics().scaledDensity));
+    if (a.store.tajweedOn() || a.store.showMyHl()) {
+      SpannableStringBuilder sb2 = new SpannableStringBuilder(fl);
+      applyWordSpans(sb2, n, ayTxt, k, 0, ayTxt.length(), Ui.dark, false);
+      v.setText(sb2, TextView.BufferType.SPANNABLE);
+    } else {
+      v.setText(fl, TextView.BufferType.SPANNABLE);
+    }
     v.setPadding(0, Ui.dp(8), 0, 0);
     c.addView(v);
+    // word highlight gestures on the ayah text: long-press selects a word, the drag extends to
+    // adjacent words, a tap on a highlighted word reopens the menu; everything else reaches the card
+    final int wk = k;
+    final android.os.Handler wh = new android.os.Handler(android.os.Looper.getMainLooper());
+    final Runnable[] wrun = new Runnable[1];
+    final boolean[] wlp = {false};
+    final int[] wsel = {-1, -1};
+    final float[] wd = new float[2];
+    final java.util.List<android.text.style.BackgroundColorSpan> wprev = new java.util.ArrayList<>();
+    final Runnable clearWPrev = () -> {
+      if (v.getText() instanceof android.text.Spannable) for (android.text.style.BackgroundColorSpan s2 : wprev) ((android.text.Spannable) v.getText()).removeSpan(s2);
+      wprev.clear();
+    };
+    final Runnable paintWSel = () -> {
+      clearWPrev.run();
+      int[][] ws = Words.of(ayTxt);
+      if (ws.length == 0 || wsel[0] < 0 || !(v.getText() instanceof android.text.Spannable)) return;
+      int a0 = Math.max(0, Math.min(Math.min(wsel[0], wsel[1]), ws.length - 1));
+      int a1 = Math.max(0, Math.min(Math.max(wsel[0], wsel[1]), ws.length - 1));
+      android.text.style.BackgroundColorSpan s2 = new android.text.style.BackgroundColorSpan(0x59B0BEC5);
+      ((android.text.Spannable) v.getText()).setSpan(s2, ws[a0][0], ws[a1][1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      wprev.add(s2);
+    };
+    v.setOnTouchListener((vv, e) -> {
+      switch (e.getActionMasked()) {
+        case android.view.MotionEvent.ACTION_DOWN:
+          wlp[0] = false;
+          wsel[0] = -1;
+          wd[0] = e.getX();
+          wd[1] = e.getY();
+          wrun[0] = () -> {
+            wlp[0] = true;
+            c.cancelLongPress();
+            int off = v.getOffsetForPosition(wd[0], wd[1]);
+            int[][] ws = Words.of(ayTxt);
+            int w = ws.length == 0 ? -1 : Words.at(ws, Math.max(0, Math.min(off, ayTxt.length() - 1)));
+            if (w >= 0) {
+              wsel[0] = w;
+              wsel[1] = w;
+              paintWSel.run();
+            } else wlp[0] = false;
+          };
+          wh.postDelayed(wrun[0], 450);
+          return false;
+        case android.view.MotionEvent.ACTION_MOVE:
+          if (wlp[0]) {
+            int off = v.getOffsetForPosition(e.getX(), e.getY());
+            int[][] ws = Words.of(ayTxt);
+            int w = ws.length == 0 ? -1 : Words.at(ws, Math.max(0, Math.min(off, ayTxt.length() - 1)));
+            if (w >= 0 && w != wsel[1]) {
+              wsel[1] = w;
+              paintWSel.run();
+            }
+            return true;
+          }
+          if (wrun[0] != null && (Math.abs(e.getX() - wd[0]) > Ui.dp(10) || Math.abs(e.getY() - wd[1]) > Ui.dp(10))) {
+            wh.removeCallbacks(wrun[0]);
+            wrun[0] = null;
+          }
+          return false;
+        case android.view.MotionEvent.ACTION_UP:
+          if (wrun[0] != null) { wh.removeCallbacks(wrun[0]); wrun[0] = null; }
+          if (wlp[0]) {
+            wlp[0] = false;
+            int a0 = Math.min(wsel[0], wsel[1]), a1 = Math.max(wsel[0], wsel[1]);
+            wsel[0] = -1;
+            showWordMenu(e.getRawX(), e.getRawY(), wk, a0, a1, clearWPrev);
+            return true;
+          }
+          {
+            int off = v.getOffsetForPosition(e.getX(), e.getY());
+            int[][] ws = Words.of(ayTxt);
+            int w = ws.length == 0 ? -1 : Words.at(ws, Math.max(0, Math.min(off, ayTxt.length() - 1)));
+            if (w >= 0) {
+              Highlights.H h = Highlights.at(a.store, n, wk + 1, w);
+              if (h != null) {
+                showWordMenu(e.getRawX(), e.getRawY(), wk, h.w0, h.w1, null);
+                return true;
+              }
+            }
+          }
+          return false;
+        case android.view.MotionEvent.ACTION_CANCEL:
+          if (wrun[0] != null) { wh.removeCallbacks(wrun[0]); wrun[0] = null; }
+          if (wlp[0]) {
+            wlp[0] = false;
+            clearWPrev.run();
+            return true;
+          }
+          return false;
+      }
+      return false;
+    });
     if (a.store.showTafsir()) {
       String[] tf = tafsirLocal.get(a.store.tafsirEd());
       TextView it = Ui.ui(a, tf == null ? "" : (k < tf.length && !tf[k].trim().isEmpty() ? tf[k] : "لا يتوفر تفسير لهذه الآية"), Ui.TAFSIR_SP[a.store.fontLevel()], Ui.sub(), false);
@@ -1268,6 +1369,12 @@ final class SurahScreen {
     RoundHl(int a2) { alpha = a2; }
   }
 
+  /** Marks a user-highlighted word range; PageText draws it as a soft rounded block (35% alpha). */
+  static final class WordHl {
+    final int color;
+    WordHl(int c2) { color = c2; }
+  }
+
   /** Mushaf page text drawn from a StaticLayout we control exactly: lines can never
       run past the text width, and taps map straight to ayah spans. */
   static final class PageText extends View {
@@ -1281,6 +1388,20 @@ final class SurahScreen {
     private long hlT0;
     interface TapCb { void onTap(); }
     TapCb tapCb;
+    /** Word-level gestures: tap a highlighted word, long-press to start a word selection, drag to extend. */
+    interface WordCb {
+      boolean onTapWord(int off, float rawX, float rawY);
+      void onSelStart(int off);
+      void onSelMove(int off);
+      void onSelEnd(float rawX, float rawY);
+    }
+    WordCb wordCb;
+    java.util.List<int[]> selPreview;
+    private final android.os.Handler lh = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable lpRun;
+    private float dwX, dwY;
+    private boolean lpOn;
+    void setSelPreview(java.util.List<int[]> ranges) { selPreview = ranges; invalidate(); }
     PageText(android.content.Context c, int color) {
       super(c);
       tp = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -1355,21 +1476,92 @@ final class SurahScreen {
           }
         }
       }
+      // user word highlights (35% alpha) and the in-progress drag selection, under the text
+      if (text instanceof Spanned) {
+        WordHl[] whs = ((Spanned) text).getSpans(0, text.length(), WordHl.class);
+        for (WordHl wh : whs) {
+          int st = ((Spanned) text).getSpanStart(wh);
+          int en = ((Spanned) text).getSpanEnd(wh);
+          if (st >= 0 && en > st) drawWordRect(canvas, st, en, wh.color);
+        }
+      }
+      if (selPreview != null) for (int[] r2 : selPreview) drawWordRect(canvas, r2[0], r2[1], 0x59B0BEC5);
       lay.draw(canvas);
     }
+    /** One rounded rect per line over [st,en) - the same geometry as the gold ayah block. */
+    private void drawWordRect(Canvas canvas, int st, int en, int color) {
+      int l0 = lay.getLineForOffset(st);
+      int l1 = lay.getLineForOffset(Math.max(st, en - 1));
+      float pad = Ui.dp(1), rad = Ui.dp(5);
+      hlPaint.setColor(color);
+      for (int ln = l0; ln <= l1 && ln < lay.getLineCount(); ln++) {
+        boolean rtl = lay.getParagraphDirection(ln) == Layout.DIR_RIGHT_TO_LEFT;
+        float ls = ln == l0 ? lay.getPrimaryHorizontal(st) : (rtl ? lay.getLineRight(ln) : lay.getLineLeft(ln));
+        float re;
+        if (ln == l1) re = lay.getPrimaryHorizontal(Math.min(en, text.length()));
+        else re = rtl ? lay.getLineLeft(ln) : lay.getLineRight(ln);
+        canvas.drawRoundRect(Math.min(ls, re) - pad, lay.getLineTop(ln) + Ui.dp(2), Math.max(ls, re) + pad, lay.getLineBottom(ln) - Ui.dp(1), rad, rad, hlPaint);
+      }
+    }
     @Override public boolean onTouchEvent(android.view.MotionEvent e) {
-      if (e.getAction() == android.view.MotionEvent.ACTION_UP && lay != null) {
-        int line = lay.getLineForVertical((int) e.getY());
-        int off = lay.getOffsetForHorizontal(line, e.getX());
-        if (text instanceof Spanned) {
-          ClickableSpan[] sp = ((Spanned) text).getSpans(off, off, ClickableSpan.class);
-          if (sp.length == 0 && off > 0) sp = ((Spanned) text).getSpans(off - 1, off, ClickableSpan.class);
-          if (sp.length > 0) { sp[0].onClick(this); return true; }
+      final int act = e.getActionMasked();
+      if (act == android.view.MotionEvent.ACTION_DOWN) {
+        dwX = e.getX();
+        dwY = e.getY();
+        lpOn = false;
+        if (wordCb != null && lay != null) {
+          final float fx = e.getX(), fy = e.getY();
+          lpRun = () -> {
+            lpOn = true;
+            int line = lay.getLineForVertical((int) fy);
+            int off = lay.getOffsetForHorizontal(line, fx);
+            android.view.ViewParent pr = getParent();
+            if (pr != null) pr.requestDisallowInterceptTouchEvent(true);
+            wordCb.onSelStart(off);
+          };
+          lh.postDelayed(lpRun, 450);
+        }
+        return true;
+      }
+      if (act == android.view.MotionEvent.ACTION_MOVE) {
+        if (lpOn) {
+          int line = lay.getLineForVertical((int) e.getY());
+          int off = lay.getOffsetForHorizontal(line, e.getX());
+          wordCb.onSelMove(off);
+          return true;
+        }
+        if (lpRun != null && (Math.abs(e.getX() - dwX) > Ui.dp(10) || Math.abs(e.getY() - dwY) > Ui.dp(10))) {
+          lh.removeCallbacks(lpRun);
+          lpRun = null;
+        }
+        return super.onTouchEvent(e);
+      }
+      if (act == android.view.MotionEvent.ACTION_UP) {
+        if (lpRun != null) { lh.removeCallbacks(lpRun); lpRun = null; }
+        if (lpOn) {
+          lpOn = false;
+          wordCb.onSelEnd(e.getRawX(), e.getRawY());
+          return true;
+        }
+        if (lay != null) {
+          int line = lay.getLineForVertical((int) e.getY());
+          int off = lay.getOffsetForHorizontal(line, e.getX());
+          if (wordCb != null && wordCb.onTapWord(off, e.getRawX(), e.getRawY())) return true;
+          if (text instanceof Spanned) {
+            ClickableSpan[] sp = ((Spanned) text).getSpans(off, off, ClickableSpan.class);
+            if (sp.length == 0 && off > 0) sp = ((Spanned) text).getSpans(off - 1, off, ClickableSpan.class);
+            if (sp.length > 0) { sp[0].onClick(this); return true; }
+          }
         }
         performClick();
         return true;
       }
-      return e.getAction() == android.view.MotionEvent.ACTION_DOWN || super.onTouchEvent(e);
+      if (act == android.view.MotionEvent.ACTION_CANCEL) {
+        if (lpRun != null) { lh.removeCallbacks(lpRun); lpRun = null; }
+        if (lpOn) { lpOn = false; wordCb.onSelEnd(e.getRawX(), e.getRawY()); }
+        return super.onTouchEvent(e);
+      }
+      return super.onTouchEvent(e);
     }
     @Override public boolean performClick() {
       super.performClick();
@@ -1435,6 +1627,7 @@ final class SurahScreen {
 
     // continuous text with ayah-end markers
     SpannableStringBuilder ssb = new SpannableStringBuilder();
+    final java.util.List<int[]> ayRange = new java.util.ArrayList<>(); // {charStart, charEnd, ayahIndex}
     for (int k = k0; k <= k1; k++) {
       final int kk = k;
       int st = ssb.length();
@@ -1457,6 +1650,8 @@ final class SurahScreen {
       if (live && k == cur) {
         ssb.setSpan(new RoundHl(a.store.pageBg() == 2 ? 0x38 : 0x47), st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
       }
+      ayRange.add(new int[] {st, en, kk});
+      applyWordSpans(ssb, n, ayahs[k], k, st, en, a.store.pageBg() == 2, true);
       int ms = ssb.length();
       // the marker sits on a real (non-space) character: a space at a line end is trimmed by the layout and its marker never drew
       ssb.append("\u06DD ");
@@ -1472,6 +1667,64 @@ final class SurahScreen {
     final PageText v = new PageText(a, PAGE_TX);
     v.setContent(ssb);
     v.tapCb = live ? () -> { if (zen) setZen(false); else if (headerHidden) showHeader(); } : null;
+    if (live) v.wordCb = new PageText.WordCb() {
+      final int[] sel = {-1, 0, 0}; // {ayahIndex, wordFrom, wordTo}
+      private int[] wordAt(int off) {
+        for (int[] r2 : ayRange) {
+          if (off >= r2[0] && off < r2[1]) {
+            int[][] ws = Words.of(ayahs[r2[2]]);
+            int w = Words.at(ws, off - r2[0]);
+            return w >= 0 ? new int[] {r2[2], w} : null;
+          }
+        }
+        return null;
+      }
+      private void paintSel() {
+        if (sel[0] < 0) { v.setSelPreview(null); return; }
+        int[][] ws = Words.of(ayahs[sel[0]]);
+        if (ws.length == 0) { v.setSelPreview(null); return; }
+        int w0 = Math.max(0, Math.min(Math.min(sel[1], sel[2]), ws.length - 1));
+        int w1 = Math.max(0, Math.min(Math.max(sel[1], sel[2]), ws.length - 1));
+        for (int[] ar : ayRange) {
+          if (ar[2] == sel[0]) {
+            java.util.List<int[]> r2 = new java.util.ArrayList<>();
+            r2.add(new int[] {ar[0] + ws[w0][0], ar[0] + ws[w1][1]});
+            v.setSelPreview(r2);
+            return;
+          }
+        }
+      }
+      public void onSelStart(int off) {
+        int[] x = wordAt(off);
+        if (x == null) return;
+        sel[0] = x[0];
+        sel[1] = x[1];
+        sel[2] = x[1];
+        paintSel();
+      }
+      public void onSelMove(int off) {
+        if (sel[0] < 0) return;
+        int[] x = wordAt(off);
+        if (x == null || x[0] != sel[0]) return; // the selection stays inside the ayah it started in
+        sel[2] = x[1];
+        paintSel();
+      }
+      public void onSelEnd(float rawX, float rawY) {
+        if (sel[0] < 0) return;
+        final int w0 = Math.min(sel[1], sel[2]), w1 = Math.max(sel[1], sel[2]);
+        final int kk2 = sel[0];
+        sel[0] = -1;
+        showWordMenu(rawX, rawY, kk2, w0, w1, () -> v.setSelPreview(null));
+      }
+      public boolean onTapWord(int off, float rawX, float rawY) {
+        int[] x = wordAt(off);
+        if (x == null) return false;
+        Highlights.H h = Highlights.at(a.store, n, x[0] + 1, x[1]);
+        if (h == null) return false;
+        showWordMenu(rawX, rawY, x[0], h.w0, h.w1, null);
+        return true;
+      }
+    };
     c.addView(v, new LinearLayout.LayoutParams(-1, -2));
 
     // spacer pushes the page number to the bottom when the card is stretched to full height
@@ -1740,6 +1993,180 @@ final class SurahScreen {
     updateHdrSub();
   }
 
+  /** Tajweed rule colors + user word highlights over [st,en) of ayah k (0-based) of surah sn.
+      Display layer only: the text itself is never modified. pageMode draws highlights as WordHl
+      (PageText renders them), list mode uses a plain BackgroundColorSpan. */
+  void applyWordSpans(SpannableStringBuilder ssb, int sn, String ayahText, int k, int st, int en, boolean darkBg, boolean pageMode) {
+    if (a.store.tajweedOn()) {
+      int[][][] tg = Tajweed.surah(a, sn);
+      if (tg != null && k < tg.length && tg[k] != null) {
+        for (int[] sp : tg[k]) {
+          int x0 = st + sp[0], x1 = st + sp[0] + sp[1];
+          if (x0 >= st && x1 <= en && x1 > x0)
+            ssb.setSpan(new android.text.style.ForegroundColorSpan(Tajweed.color(sp[2], darkBg)), x0, x1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+      }
+    }
+    if (a.store.showMyHl()) {
+      int[][] ws = Words.of(ayahText);
+      if (ws.length > 0) {
+        for (Highlights.H h : Highlights.ofAyah(a.store, sn, k + 1)) {
+          int w0 = Math.max(0, Math.min(h.w0, ws.length - 1));
+          int w1 = Math.max(0, Math.min(h.w1, ws.length - 1));
+          if (w0 > w1) continue;
+          int x0 = st + ws[w0][0], x1 = st + ws[w1][1];
+          int col = Highlights.bg(h.c, darkBg);
+          if (pageMode) ssb.setSpan(new WordHl(col), x0, x1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+          else ssb.setSpan(new android.text.style.BackgroundColorSpan(col), x0, x1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+      }
+    }
+  }
+
+  /** Floating word menu above a word: four highlight colors, an optional note, and remove. */
+  void showWordMenu(float rawX, float rawY, final int k, final int w0, final int w1, final Runnable clearSel) {
+    final Highlights.H old = Highlights.at(a.store, n, k + 1, w0);
+    final LinearLayout row = new LinearLayout(a);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setBackground(Ui.rect(Ui.dark ? 0xFF2E2620 : 0xFF3A3229, 22, Ui.withAlpha(Ui.GOLD_LINE, 0.4f), 1f));
+    row.setElevation(Ui.dp(10));
+    row.setPadding(Ui.dp(10), Ui.dp(6), Ui.dp(10), Ui.dp(6));
+    for (int ci = 0; ci < 4; ci++) {
+      final int c2 = ci;
+      View dot = new View(a);
+      dot.setBackground(Ui.oval(Highlights.LIGHT[ci], old != null && old.c == ci ? 0xFFFFFFFF : 0, 2f));
+      dot.setContentDescription(Highlights.COLOR_NAMES[ci]);
+      dot.setOnClickListener(v2 -> {
+        Highlights.H h = old != null ? old : new Highlights.H();
+        h.s = n;
+        h.a = k + 1;
+        h.w0 = w0;
+        h.w1 = w1;
+        h.c = c2;
+        Highlights.put(a.store, h);
+        rowsChanged();
+        dismissWordMenu();
+      });
+      LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(Ui.dp(34), Ui.dp(34));
+      dl.setMargins(Ui.dp(3), 0, Ui.dp(3), 0);
+      row.addView(dot, dl);
+    }
+    View dv = new View(a);
+    dv.setBackgroundColor(Ui.withAlpha(0xFFFFFFFF, 0.25f));
+    LinearLayout.LayoutParams dvl = new LinearLayout.LayoutParams(Ui.dp(1), Ui.dp(24));
+    dvl.setMargins(Ui.dp(6), 0, Ui.dp(6), 0);
+    row.addView(dv, dvl);
+    FrameLayout nt = new FrameLayout(a);
+    nt.addView(Ui.icon(a, R.drawable.ic_book, 20, 0xFFE8E2D6), new FrameLayout.LayoutParams(Ui.dp(20), Ui.dp(20), Gravity.CENTER));
+    nt.setContentDescription("ملاحظة");
+    nt.setOnClickListener(v2 -> {
+      dismissWordMenu();
+      hlNoteDialog(k, w0, w1);
+    });
+    row.addView(nt, new LinearLayout.LayoutParams(Ui.dp(36), Ui.dp(36)));
+    if (old != null) {
+      FrameLayout rm = new FrameLayout(a);
+      rm.addView(Ui.icon(a, R.drawable.ic_close, 20, 0xFFFF8A80), new FrameLayout.LayoutParams(Ui.dp(20), Ui.dp(20), Gravity.CENTER));
+      rm.setContentDescription("إزالة التمييز");
+      rm.setOnClickListener(v2 -> {
+        Highlights.remove(a.store, old);
+        rowsChanged();
+        dismissWordMenu();
+      });
+      row.addView(rm, new LinearLayout.LayoutParams(Ui.dp(36), Ui.dp(36)));
+    }
+    dismissWordMenu();
+    wordMenu = new android.widget.PopupWindow(row, -2, -2, true);
+    wordMenu.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+    wordMenu.setOnDismissListener(() -> {
+      wordMenu = null;
+      if (clearSel != null) clearSel.run();
+    });
+    row.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+    int mw = row.getMeasuredWidth(), mh = row.getMeasuredHeight();
+    int sw = a.getResources().getDisplayMetrics().widthPixels;
+    int x = Math.max(Ui.dp(8), Math.min((int) rawX - mw / 2, sw - mw - Ui.dp(8)));
+    int y = (int) rawY - mh - Ui.dp(28);
+    if (y < Ui.dp(8)) y = (int) rawY + Ui.dp(16);
+    wordMenu.showAtLocation(a.getWindow().getDecorView(), Gravity.TOP | Gravity.START, x, y);
+  }
+
+  private android.widget.PopupWindow wordMenu;
+  void dismissWordMenu() {
+    if (wordMenu != null) {
+      android.widget.PopupWindow pw = wordMenu;
+      wordMenu = null;
+      pw.setOnDismissListener(null);
+      pw.dismiss();
+    }
+  }
+
+  /** Optional short note attached to one highlight. */
+  void hlNoteDialog(final int k, final int w0, final int w1) {
+    final Highlights.H h = Highlights.at(a.store, n, k + 1, w0);
+    final android.widget.EditText et = new android.widget.EditText(a);
+    et.setHint("ملاحظة قصيرة (اختياري)");
+    et.setSingleLine(false);
+    et.setMinLines(2);
+    et.setGravity(Gravity.START);
+    et.setText(h != null ? h.note : "");
+    et.setTextColor(Ui.text());
+    et.setHintTextColor(Ui.sub());
+    int pad = Ui.dp(20);
+    android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(a)
+      .setTitle("ملاحظة التمييز")
+      .setPositiveButton("حفظ", (d2, i2) -> {
+        Highlights.H hh = Highlights.at(a.store, n, k + 1, w0);
+        if (hh != null) {
+          hh.note = et.getText().toString().trim();
+          Highlights.put(a.store, hh);
+          rowsChanged();
+        }
+      })
+      .setNegativeButton("إلغاء", null)
+      .create();
+    dlg.setView(et, pad, pad / 2, pad, 0);
+    dlg.show();
+  }
+
+  /** Color guide sheet: every tajweed rule used, its color, its Arabic name and a real example word. */
+  void guideSheet() {
+    sheetKind = 7;
+    ensureSheet();
+    sheet.removeAllViews();
+    sheet.addView(handleView());
+    sheetTitle("دليل ألوان التجويد");
+    final boolean dk = Ui.dark;
+    for (int i = 0; i < Tajweed.NAMES.length; i++) {
+      final int col = Tajweed.color(i, dk);
+      LinearLayout r = new LinearLayout(a);
+      r.setGravity(Gravity.CENTER_VERTICAL);
+      r.setPadding(Ui.dp(20), Ui.dp(7), Ui.dp(20), Ui.dp(7));
+      View dot = new View(a);
+      dot.setBackground(Ui.oval(col, 0, 0));
+      r.addView(dot, new LinearLayout.LayoutParams(Ui.dp(16), Ui.dp(16)));
+      LinearLayout tx = new LinearLayout(a);
+      tx.setOrientation(LinearLayout.VERTICAL);
+      tx.setPadding(Ui.dp(12), 0, Ui.dp(12), 0);
+      tx.addView(Ui.ui(a, Tajweed.NAMES[i], 15, Ui.onBar(), true));
+      tx.addView(Ui.ui(a, Tajweed.DESC[i], 12, Ui.onBarSub(), false));
+      r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
+      String ex = Tajweed.example(a, i);
+      if (ex != null && !ex.isEmpty()) {
+        TextView ev = Ui.tv(a, ex, 18, col, true);
+        ev.setMaxLines(1);
+        r.addView(ev, new LinearLayout.LayoutParams(-2, -2));
+      }
+      sheet.addView(r, new LinearLayout.LayoutParams(-1, -2));
+    }
+    TextView ft = Ui.ui(a, "التلوين وسيلة مساعدة وقد لا يشمل كل المواضع", 12, Ui.onBarSub(), false);
+    ft.setGravity(Gravity.CENTER);
+    ft.setPadding(Ui.dp(24), Ui.dp(14), Ui.dp(24), Ui.dp(10));
+    sheet.addView(ft, new LinearLayout.LayoutParams(-1, -2));
+    View pad = new View(a);
+    sheet.addView(pad, new LinearLayout.LayoutParams(-1, Ui.dp(10)));
+  }
+
   /** Reading settings as a bottom sheet (sheetKind 5): font size slider, line spacing, page background, keep screen on. */
   void readSheet() {
     sheetKind = 5;
@@ -1765,6 +2192,23 @@ final class SurahScreen {
     });
     segBarRow("تباعد الأسطر", new String[] {"ضيق", "عادي", "واسع"}, a.store.lineSpace(), i2 -> { a.store.setLineSpace(i2); applyReading(); });
     segBarRow("خلفية الصفحة", new String[] {"كريمية", "بيضاء", "داكنة"}, a.store.pageBg(), i2 -> { a.store.setPageBg(i2); applyReading(); });
+    LinearLayout tjr = new LinearLayout(a);
+    tjr.setGravity(Gravity.CENTER_VERTICAL);
+    tjr.setPadding(Ui.dp(20), 0, Ui.dp(12), 0);
+    tjr.addView(Ui.ui(a, "تلوين أحكام التجويد", 15, Ui.onBar(), false), new LinearLayout.LayoutParams(0, -2, 1f));
+    Toggle tgtj = Screens.sToggle(a, a.store.tajweedOn(), on -> { a.store.setTajweedOn(on); applyReading(); }, "تلوين أحكام التجويد");
+    tjr.addView(tgtj);
+    LinearLayout.LayoutParams tjrl = new LinearLayout.LayoutParams(-1, Ui.dp(52));
+    tjrl.topMargin = Ui.dp(8);
+    sheet.addView(tjr, tjrl);
+    sheet.addView(actBarRow(R.drawable.ic_sparkle, "دليل الألوان", () -> guideSheet()), new LinearLayout.LayoutParams(-1, Ui.dp(52)));
+    LinearLayout hlr = new LinearLayout(a);
+    hlr.setGravity(Gravity.CENTER_VERTICAL);
+    hlr.setPadding(Ui.dp(20), 0, Ui.dp(12), 0);
+    hlr.addView(Ui.ui(a, "إظهار تمييزاتي", 15, Ui.onBar(), false), new LinearLayout.LayoutParams(0, -2, 1f));
+    Toggle tghl = Screens.sToggle(a, a.store.showMyHl(), on -> { a.store.setShowMyHl(on); applyReading(); }, "إظهار تمييزاتي");
+    hlr.addView(tghl);
+    sheet.addView(hlr, new LinearLayout.LayoutParams(-1, Ui.dp(52)));
     LinearLayout kr = new LinearLayout(a);
     kr.setGravity(Gravity.CENTER_VERTICAL);
     kr.setPadding(Ui.dp(20), 0, Ui.dp(12), 0);
@@ -1798,6 +2242,11 @@ final class SurahScreen {
     sheet.addView(handleView());
     sheetTitle("الآية " + Arabic.toAr(k + 1) + " · سورة " + Surahs.NAMES[n - 1]);
     TextView ay = Ui.ui(a, ayahs[k], 16, Ui.onBarSub(), false);
+    if (a.store.tajweedOn() || a.store.showMyHl()) {
+      SpannableStringBuilder ab = new SpannableStringBuilder(ayahs[k]);
+      applyWordSpans(ab, n, ayahs[k], k, 0, ayahs[k].length(), Ui.dark, false);
+      ay.setText(ab);
+    }
     ay.setGravity(Gravity.CENTER);
     ay.setLineSpacing(0, 1.4f);
     ay.setMaxLines(3);
@@ -2813,6 +3262,11 @@ final class SurahScreen {
     col.setOrientation(LinearLayout.VERTICAL);
     col.setPadding(Ui.dp(20), Ui.dp(8), Ui.dp(20), Ui.dp(8));
     TextView at = Ui.tv(a, ayahs[cur0], 20, Ui.onBar(), false);
+    if (a.store.tajweedOn() || a.store.showMyHl()) {
+      SpannableStringBuilder ab = new SpannableStringBuilder(ayahs[cur0]);
+      applyWordSpans(ab, n, ayahs[cur0], cur0, 0, ayahs[cur0].length(), Ui.dark, false);
+      at.setText(ab);
+    }
     at.setGravity(Gravity.START);
     col.addView(at);
     View line = new View(a);

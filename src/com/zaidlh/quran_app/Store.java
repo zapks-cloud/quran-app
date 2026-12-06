@@ -132,6 +132,14 @@ final class Store {
   int pageBg() { return Math.max(0, Math.min(2, p.getInt("page_bg", 0))); }
   void setPageBg(int v) { p.edit().putInt("page_bg", v).apply(); }
 
+  // ---- tajweed coloring + user word highlights ----
+  boolean tajweedOn() { return p.getBoolean("tajweed_on", false); }
+  void setTajweedOn(boolean v) { p.edit().putBoolean("tajweed_on", v).apply(); }
+  boolean showMyHl() { return p.getBoolean("show_my_hl", true); }
+  void setShowMyHl(boolean v) { p.edit().putBoolean("show_my_hl", v).apply(); }
+  String highlightsJson() { return p.getString("highlights", "[]"); }
+  void setHighlightsJson(String j) { p.edit().putString("highlights", j).apply(); }
+
   // favorite reciters: "id,id"
   java.util.Set<String> favReciters() {
     java.util.Set<String> out = new java.util.LinkedHashSet<>();

@@ -30,19 +30,10 @@ CONFIG = {
         "حسناً"
     ],
     "tabs": [],
-    "extras": [
-        [
-            "الأذكار",
-            "adhkar"
-        ],
-        [
-            "الإعدادات",
-            "settings"
-        ]
-    ],
+    "extras": [],
     "scroll_shots": 0,
     "scroll_after_tab": 1,
-    "scroll_in_extras": 1
+    "scroll_in_extras": 0
 }
 
 PKG = CONFIG["package"]

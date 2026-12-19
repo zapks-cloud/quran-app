@@ -25,10 +25,15 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Download the latest release APK
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          url=$(curl -s "https://api.github.com/repos/${{ github.repository }}/releases/latest" | jq -r '[.assets[] | select(.name|endswith(".apk"))][0].browser_download_url')
+          url=$(curl -s -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/releases/latest" \
+            | jq -r '[.assets[]? | select(.name|endswith(".apk"))][0].browser_download_url // empty')
+          if [ -z "$url" ]; then url="https://github.com/zapks-cloud/quran-app/releases/download/v2.7.19/quran-app-2.7.19.apk"; fi
           echo "downloading $url"
-          curl -sL "$url" -o /tmp/app.apk
+          curl -sfL "$url" -o /tmp/app.apk
           ls -l /tmp/app.apk
 
       - name: Enable KVM for the emulator
